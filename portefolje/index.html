@@ -577,14 +577,13 @@ async function addPending(list){
 let refreshing=false;
 async function refreshSec(s, verbose){
   if(!s.ticker) return 'Mangler ticker – legg den inn for å hente automatisk.';
-  if(!canFetch()) return 'Sett opp mellomstasjonen (og ev. EODHD-nøkkel) under Meny → Datakilder for å hente automatisk.';
+  if(!canFetch()) return 'Sett opp mellomstasjonen under Meny → Datakilder for å hente automatisk.';
   const msgs=[];
   try{ const q=await getQuote(s); if(q&&q.price>0){ s.price=q.price; s.priceAt=q.time||(q.date?q.date+'T12:00:00':new Date().toISOString()); s.priceSrc=q.src||'auto';
       if(q.cur&&q.cur!==s.cur) msgs.push(`kilden oppgir kurs i ${q.cur}, aksjen står i ${s.cur}`); msgs.push(`kurs ${nf(q.price,2)} ${q.cur||s.cur} (${q.src||'auto'})`); }
     else { let why;
-      if(isFund(s)&&!dataReady()) why='fond krever EODHD-nøkkel – legg den inn under Meny → Datakilder';
-      else if(isFund(s)) why='fant ingen fondskurs'+(s.eodErr?` – EODHD: ${s.eodErr}`:'')+(s.yahooErr?` · Yahoo: ${s.yahooErr}`:'');
-      else why='fant ingen kurs'+(s.yahooErr?` – Yahoo: ${s.yahooErr}`:'')+(s.eodErr?` · EODHD: ${s.eodErr}`:'');
+      if(isFund(s)) why='fant ingen fondskurs – Yahoo fant ikke fondet på ISIN'+(s.yahooErr?` (${s.yahooErr})`:'');
+      else why='fant ingen kurs'+(s.yahooErr?` – Yahoo: ${s.yahooErr}`:'');
       msgs.push(why); } }
   catch(e){ msgs.push('kurs: '+e.message); }
   { const hd=Object.keys(s.hist||{}).sort(); msgs.push(hd.length?`historikk ${hd.length} dager (${prettyDate(hd[0])}–${prettyDate(hd[hd.length-1])})`:'ingen kurshistorikk'); }
@@ -608,13 +607,12 @@ async function refreshAll(manual=true){
     const held=heldAll();
     /* Funds use the scarce EODHD daily quota, so they ALWAYS go first – no matter what the
        stock source (Yahoo/EODHD) is set to. Stocks come after; held before the rest within each. */
-    const fundFirst=s=>(isFund(s)&&dataReady()&&!!eodSymbol(s))?1:0;
     const list=DB.secs.filter(s=>s.ticker&&(held[s.id]||DB.tx.some(t=>t.secId===s.id)||(s.alerts&&s.alerts.length)))
-      .sort((a,b)=>(fundFirst(b)-fundFirst(a))||((!!held[b.id])-(!!held[a.id])));
-    let ok=0, fail=[], later=0; const log=[];
+      .sort((a,b)=>((!!held[b.id])-(!!held[a.id])));
+    let ok=0, fail=[]; const log=[];
     if(!list.length){ DB.lastLog={at:new Date().toISOString(),rows:[{name:'–',msg:'Ingen aksjer eller fond har ticker/ISIN ennå'}]}; save();
       if(manual) toast('Ingen har ticker ennå – legg inn ticker (eller «Fyll inn tickere» under Beholdning)'); return; }
-    for(const s of list){ if(dataReady()&&budget()<=0&&!yahooMaybe(s)){ later++; log.push({name:s.name,msg:'venter til i morgen (kvote brukt)'}); continue; }
+    for(const s of list){
       if(manual) toast(`Henter ${list.indexOf(s)+1} av ${list.length}: ${s.name}`);
       const r=await refreshSec(s); log.push({name:s.name,msg:r}); DB.lastLog={at:new Date().toISOString(),rows:log.slice()};
       if(/kurs \d|kurs [\d,]/.test(r)||/utbytter i/.test(r)) ok++; else fail.push({name:s.name,msg:r}); await sleep(PROVIDER_GAP_MS); }
@@ -623,8 +621,8 @@ async function refreshAll(manual=true){
     if(ok) DB.lastRefresh=new Date().toISOString();
     save();
     const why=fail.length?fail[0].msg.replace(/^kurs: /,''):'';
-    if(manual||(!ok&&fail.length)) toast(ok?`Oppdatert ${ok}`+(fail.length?` · ${fail.length} feilet (se Meny → Datakilder)`:'')+(later?` · ${later} hentes i morgen`:'')
-      :fail.length?`Fikk ikke oppdatert: ${why}`:later?`Dagens EODHD-oppslag er brukt opp – ${later} hentes i morgen${DB.proxyOld?'. Oppdater koden i mellomstasjonen for å bruke Yahoo':''}`:'Ingenting å oppdatere');
+    if(manual||(!ok&&fail.length)) toast(ok?`Oppdatert ${ok}`+(fail.length?` · ${fail.length} feilet (se Meny → Datakilder)`:'')
+      :fail.length?`Fikk ikke oppdatert: ${why}`:'Ingenting å oppdatere');
   } finally { refreshing=false; render(); }
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1305,12 +1303,12 @@ function viewDivCal(C){
    and currency, so 2020 Bulkers' USD dividends land in USD. The free plan is
    rationed, so prices refresh once a day and dividend history once a week. */
 const PROVIDER_GAP_MS=250;
-const PROVIDER_INFO='Aksjer hentes fra Yahoo Finance via mellomstasjonen – uten nøkkel og uten daglig grense: kurs, kurshistorikk og utbytte i ett oppslag. Fond slås opp hos Yahoo med ISIN. Det Yahoo ikke har, hentes fra EODHD. Gratis EODHD-nøkkel: registrer deg på eodhd.com og kopier «API token». Gratisnivået der gir 20 oppslag i døgnet.';
+const PROVIDER_INFO='Alt hentes fra Yahoo Finance via mellomstasjonen – uten nøkkel og uten daglig grense: kurs, kurshistorikk og utbytte i ett oppslag. Fond slås opp hos Yahoo med ISIN. Finner ikke Yahoo et fond, kan du føre fondskursen manuelt.';
 const PROVIDER_KEY_LABEL='EODHD API token';
 const capDaily=()=>Math.max(1,parseInt(DB.settings.eodCap)||20);
 const DAILY_CAP=20;
 function dataReady(){ return !!DB.settings.apiKey; }
-const canFetch=()=>dataReady()||(!!DB.settings.proxy&&!DB.proxyOld);
+const canFetch=()=>(!!DB.settings.proxy&&!DB.proxyOld);
 /* EQNR + NOK → EQNR.OL, MSFT + USD → MSFT.US. A ticker with a dot is used as written. */
 function eodSymbol(s){
   const t=String(s.ticker||'').trim().toUpperCase(); if(!t) return '';
@@ -1407,17 +1405,14 @@ async function yahoo(s){
   return {price, date:when, time:res.meta?.regularMarketTime?new Date(res.meta.regularMarketTime*1000).toISOString():'', cur:(res.meta?.currency||'').toUpperCase()==='GBX'?'GBP':(res.meta?.currency||'').toUpperCase(), src:'Yahoo'};
 }
 async function getQuote(s){
-  const eodReady=dataReady()&&eodSymbol(s);
-  /* Funds (ISIN) are fetched from EODHD first – Yahoo rarely has Norwegian funds. Stocks follow the prefer-setting. */
-  const eodPref=(eodFirst()||isFund(s))&&eodReady;
-  if(eodPref){ try{ const q=await getQuoteEod(s); if(q) return q; }catch(e){ if(!yahooMaybe(s)) throw e; s.eodErr=e.message; } }
+  /* Everything is fetched from Yahoo. Funds are looked up by ISIN (Yahoo lists Norwegian funds
+     under Morningstar 0P-codes). Yahoo gives price, history and dividends in one call, no quota. */
   if(yahooReady()&&isFund(s)&&!fundYahoo(s)) await resolveFundYahoo(s);
   if(yahooReady()&&yahooFor(s)){
     if(s.priceVia==='Yahoo'&&s.priceTs&&Date.now()-s.priceTs<4*60e3&&s.price&&Object.keys(s.hist||{}).length>2) return {price:s.price,date:(s.priceAt||'').slice(0,10),time:s.priceAt,src:'Yahoo'};   // only skip a fetch made minutes ago
-    try{ return await yahoo(s); }catch(e){ s.yahooErr=e.message; if(!dataReady()) throw e; }
+    return await yahoo(s);
   }
-  if(!eodReady||eodPref) return null;   // EODHD already tried, or not set up
-  return getQuoteEod(s);
+  return null;
 }
 async function getQuoteEod(s){
   const sym=eodSymbol(s); if(!sym) return null;
@@ -1461,20 +1456,16 @@ const WORKER_CODE="// Mellomstasjon for Portef\u00f8lje-appen (Cloudflare Worker
 /* ---------- Settings sheet for keys ---------- */
 function sourcesSheet(){
   const st=DB.settings;
-  const sh=openSheet(`<h3>Datakilder</h3><p class="sub">Nøklene lagres bare på denne enheten, og de blir med i backupen.</p>
+  const sh=openSheet(`<h3>Datakilder</h3><p class="sub">Innstillingene lagres bare på denne enheten, og de blir med i backupen.</p>
     <div class="card"><b>Kurser og utbytte</b>
       <p class="tiny muted" style="margin:4px 0 10px">${PROVIDER_INFO}</p>
-      <div class="f" style="margin-bottom:8px"><label for="pk">${PROVIDER_KEY_LABEL} (for fond)</label><input id="pk" value="${esc(st.apiKey||'')}" placeholder="Lim inn nøkkelen" autocomplete="off"></div>
-      <div class="row"><button class="btn sm" id="ptest">Lagre og test</button><span class="tiny muted" id="pres"></span></div>
-      <div class="two" style="margin-top:10px"><div class="f" style="margin:0"><label for="pcap">EODHD-oppslag per dag</label><input id="pcap" inputmode="numeric" value="${esc(st.eodCap||20)}"><p class="hint">20 på gratisplanen. Med betalt plan: skriv grensen fra planen din.</p></div>
-        <div class="f" style="margin:0"><label>Aksjer hentes først fra</label><div class="seg" id="pprefer" style="margin:0"><button type="button" data-k="yahoo" aria-pressed="${st.prefer!=='eodhd'}">Yahoo</button><button type="button" data-k="eodhd" aria-pressed="${st.prefer==='eodhd'}">EODHD</button></div><p class="hint">Gjelder bare aksjer. Fond hentes alltid fra EODHD først. På gratisplanen bør dette stå på Yahoo – velger du EODHD, bruker aksjene også av de 20 daglige oppslagene. EODHD for aksjer er mest for en betalt plan.</p></div></div>
-      ${st.apiKey&&typeof budget==='function'?`<p class="tiny muted" style="margin:8px 0 0"><span id="pbudget">${budget()} av ${capDaily()} EODHD-oppslag igjen i dag.</span>${DB.lastRefresh?` Sist oppdatert ${prettyDate(DB.lastRefresh.slice(0,10))} kl. ${DB.lastRefresh.slice(11,16)} (UTC).`:' Ikke oppdatert ennå.'}</p>`:''}
-      ${DB.lastLog&&DB.lastLog.rows?`<details style="margin-top:8px"><summary class="tiny" style="cursor:pointer;font-weight:650">Siste henting (${esc(prettyDate(DB.lastLog.at.slice(0,10)))})</summary>
+      ${st.apiKey?`<p class="tiny muted" style="margin:0 0 8px">Sist oppdatert ${DB.lastRefresh?`${prettyDate(DB.lastRefresh.slice(0,10))} kl. ${DB.lastRefresh.slice(11,16)} (UTC)`:'ikke ennå'}.</p>`:''}
+      ${DB.lastLog&&DB.lastLog.rows?`<details style="margin-top:4px"><summary class="tiny" style="cursor:pointer;font-weight:650">Siste henting (${esc(prettyDate(DB.lastLog.at.slice(0,10)))})</summary>
         ${DB.lastLog.rows.map(r=>`<div class="tiny" style="padding:4px 0;border-top:1px solid var(--soft)"><b>${esc(r.name)}</b><br><span class="${/feil|avvist|ikke|fikk|fant ikke|brukt opp/i.test(r.msg)?'down':'muted'}">${esc(r.msg)}</span></div>`).join('')}</details>`:''}
       <button class="btn sm" id="pnow" style="margin-top:8px">Oppdater nå</button></div>
     <div class="card"${DB.proxyOld?' style="border-color:var(--warn)"':''}><b>Mellomstasjon</b>
       ${DB.proxyOld?'<p class="tiny" style="margin:4px 0 8px;color:var(--warn);font-weight:650">Ny kode trengs for Yahoo: trykk «Kopier koden», lim inn i Cloudflare (Edit code → slett alt → lim inn → Deploy), og trykk Lagre her.</p>':''}
-      <p class="tiny muted" style="margin:4px 0 10px">EODHD svarer ikke en nettside direkte. En gratis Cloudflare Worker henter dataene for appen. Den tar ca. 5 minutter å sette opp og brukes bare av deg.</p>
+      <p class="tiny muted" style="margin:4px 0 10px">Yahoo Finance svarer ikke appen direkte (nettlesersperre). En gratis Cloudflare Worker henter kursene for appen. Den tar ca. 5 minutter å sette opp og brukes bare av deg.</p>
       <div class="f" style="margin-bottom:8px"><label for="px">Adresse til mellomstasjonen</label><input id="px" value="${esc(st.proxy||'')}" placeholder="https://noe.dittnavn.workers.dev" autocomplete="off" inputmode="url"></div>
       <div class="row" style="flex-wrap:wrap"><button class="btn sm" id="pxsave">Lagre</button><button class="btn sm" id="pxhow">Slik setter du den opp</button><button class="btn sm" id="pxcopy">Kopier koden</button></div>
       <ol class="tiny" id="pxsteps" style="display:none;margin:10px 0 0;padding-left:18px;line-height:1.55">
@@ -1500,14 +1491,8 @@ function sourcesSheet(){
     try{ const r=await fetchT(st.proxy+'/'); const tx=await r.text(); DB.proxyOld=r.ok&&!/v2/.test(tx); save();
       q('#pxres').textContent=!r.ok?'Svarte '+r.status+' – sjekk at koden er limt inn og deployet.':DB.proxyOld?'Svarer, men med gammel kode – lim inn ny kode (Kopier koden) og deploy.':'Mellomstasjonen svarer (v2). Trykk «Oppdater nå».'; }
     catch(e){ q('#pxres').textContent='Fikk ikke kontakt – sjekk adressen, og at koden er deployet.'; } };
-  q('#pcap').onchange=()=>{ st.eodCap=Math.max(1,parseInt(q('#pcap').value)||20); q('#pcap').value=st.eodCap; save(); showBudget(); toast('Lagret'); };
-  sh.querySelectorAll('#pprefer [data-k]').forEach(b=>b.onclick=()=>{ st.prefer=b.dataset.k; save(); sh.querySelectorAll('#pprefer [data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b)); toast(b.dataset.k==='eodhd'?'EODHD brukes først':'Yahoo brukes først'); });
   q('#pnow').onclick=async()=>{ closeSheet(); await refreshAll(true); };
   q('#gsave').onclick=()=>{ st.gemKey=q('#gk').value.trim(); save(); toast('Lagret'); };
-  q('#ptest').onclick=async()=>{ st.apiKey=q('#pk').value.trim(); save();
-    if(!st.apiKey){ q('#pres').textContent='Nøkkel fjernet'; return; }
-    q('#pres').innerHTML='<span class="spin"></span> Tester…';
-    try{ const r=await testProvider(); q('#pres').textContent=r; }catch(e){ q('#pres').textContent='Feil: '+e.message; } };
 }
 
 
