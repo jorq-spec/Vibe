@@ -1807,9 +1807,15 @@ function txSheet(id, preset){
     q('#tsum').textContent=txt; };
   const autoQty=()=>{ const ex=dmyToIso(q('#tex').value), s=q('#tsec').value; if(!ex||!s) { q('#hdq').textContent=''; return; }
     const n=qtyHeld(s,q('#tacc').value,ex); q('#tdq').value=String(n).replace('.',','); q('#hdq').textContent=`Eide ${qf(n)} stk dagen før eks-dato`; summary(); };
+  /* for a sell or dividend, jump to the account that actually holds the security, so you don't
+     see "0" just because the form defaulted to another account (e.g. funds on a separate account) */
+  const accForSec=()=>{ if(id||!(type==='sell'||type==='div')) return; const sid=q('#tsec').value; if(!sid) return;
+    const has=aid=>qtyHeld(sid,aid,addDays(dmyToIso(q('#tdate').value)||today(),1));
+    if(has(q('#tacc').value)>0) return;
+    const best=DB.accounts.map(a=>a.id).sort((x,y)=>has(y)-has(x))[0]; if(best&&has(best)>0) q('#tacc').value=best; };
   sh.querySelectorAll('#ttype [data-k]').forEach(b=>b.onclick=()=>{ type=b.dataset.k; sh.querySelectorAll('#ttype [data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b));
-    if(type==='div'){ const s=sec(q('#tsec').value); if(s&&!id) q('#tcur').value=s.divCur||s.cur; } sync(); });
-  q('#tsec').onchange=()=>{ const s=sec(q('#tsec').value); if(s&&type==='div') q('#tcur').value=s.divCur||s.cur; q('#tfx').value=''; sync(); autoQty(); };
+    if(type==='div'){ const s=sec(q('#tsec').value); if(s&&!id) q('#tcur').value=s.divCur||s.cur; } accForSec(); sync(); });
+  q('#tsec').onchange=()=>{ const s=sec(q('#tsec').value); if(s&&type==='div') q('#tcur').value=s.divCur||s.cur; q('#tfx').value=''; accForSec(); sync(); autoQty(); };
   q('#tcur').onchange=()=>{ q('#tfx').value=''; sync(); };
   ['#tfee','#tfx','#tps','#tdq','#ttax','#tdate'].forEach(s=>q(s).oninput=summary);
   /* funds: amount ↔ units, whichever was typed last wins */
@@ -1828,7 +1834,7 @@ function txSheet(id, preset){
     qty:type==='div'?q('#tdq').value:q('#tqty').value, price:q('#tpx').value, fee:q('#tfee').value, fx:q('#tfx').value,
     cur:type==='div'?q('#tcur').value:(sec(q('#tsec').value)?.cur||'NOK'), perShare:q('#tps').value, tax:q('#ttax').value, ratio:q('#trat').value,
     exDate:dmyToIso(q('#tex').value)||'', note:q('#tnote').value.trim(), amount:q('#tcash').value});
-  sync();
+  accForSec(); sync();
   q('#tsave').onclick=async()=>{
     const d=collect(false); sh.querySelectorAll('.bad').forEach(x=>x.classList.remove('bad'));
     const bad=(s,m)=>{ q(s).classList.add('bad'); q(s).focus(); toast(m); };
