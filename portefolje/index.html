@@ -628,7 +628,7 @@ async function refreshAll(manual=true){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* Once a day on its own, when the app opens. */
 function autoRefresh(){
-  if(DEMO) return;
+  if(DEMO||!DB.settings.autoOpen) return;
   /* once: price history fetched from Yahoo before 6 Nov 2026 was dated one day early — fetch it again */
   if(!DB.yDateFix){ DB.yDateFix=1;
     let n=0; DB.secs.forEach(s=>{ if(s.priceVia==='Yahoo'||(DB.divCache[s.id]||{}).src==='Yahoo'){ delete s.hist; delete s.priceTs; if((DB.divCache[s.id]||{}).src==='Yahoo') delete DB.divCache[s.id]; n++; } });
@@ -658,7 +658,7 @@ function marketOpen(){ const o=osloNow(); return !['Sat','Sun'].includes(o.wd)&&
 function heldAll(){ const sc=DB.settings.scope; DB.settings.scope='all'; try{ return compute().pos; } finally{ DB.settings.scope=sc; } }
 let liveBusy=false, liveLast=0;
 async function liveTick(force){
-  if(DEMO) return;
+  if(DEMO||!DB.settings.autoOpen) return;
   if(liveBusy||refreshing||document.visibilityState!=='visible') return;
   if(!yahooReady()||!(force||marketOpen())) return;
   if(!force&&Date.now()-liveLast<4.5*60e3) return;
@@ -1462,7 +1462,9 @@ function sourcesSheet(){
       ${st.apiKey?`<p class="tiny muted" style="margin:0 0 8px">Sist oppdatert ${DB.lastRefresh?`${prettyDate(DB.lastRefresh.slice(0,10))} kl. ${DB.lastRefresh.slice(11,16)} (UTC)`:'ikke ennå'}.</p>`:''}
       ${DB.lastLog&&DB.lastLog.rows?`<details style="margin-top:4px"><summary class="tiny" style="cursor:pointer;font-weight:650">Siste henting (${esc(prettyDate(DB.lastLog.at.slice(0,10)))})</summary>
         ${DB.lastLog.rows.map(r=>`<div class="tiny" style="padding:4px 0;border-top:1px solid var(--soft)"><b>${esc(r.name)}</b><br><span class="${/feil|avvist|ikke|fikk|fant ikke|brukt opp/i.test(r.msg)?'down':'muted'}">${esc(r.msg)}</span></div>`).join('')}</details>`:''}
-      <button class="btn sm" id="pnow" style="margin-top:8px">Oppdater nå</button></div>
+      <label class="tiny" style="display:flex;align-items:center;gap:8px;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="autoopen"${st.autoOpen?' checked':''}> Oppdater automatisk når appen åpnes</label>
+      <p class="tiny muted" style="margin:3px 0 0 24px">Er den av, hentes kurser bare når du trykker ↻ eller «Oppdater nå».</p>
+      <button class="btn sm" id="pnow" style="margin-top:10px">Oppdater nå</button></div>
     <div class="card"${DB.proxyOld?' style="border-color:var(--warn)"':''}><b>Mellomstasjon</b>
       ${DB.proxyOld?'<p class="tiny" style="margin:4px 0 8px;color:var(--warn);font-weight:650">Ny kode trengs for Yahoo: trykk «Kopier koden», lim inn i Cloudflare (Edit code → slett alt → lim inn → Deploy), og trykk Lagre her.</p>':''}
       <p class="tiny muted" style="margin:4px 0 10px">Yahoo Finance svarer ikke appen direkte (nettlesersperre). En gratis Cloudflare Worker henter kursene for appen. Den tar ca. 5 minutter å sette opp og brukes bare av deg.</p>
@@ -1491,6 +1493,7 @@ function sourcesSheet(){
     try{ const r=await fetchT(st.proxy+'/'); const tx=await r.text(); DB.proxyOld=r.ok&&!/v2/.test(tx); save();
       q('#pxres').textContent=!r.ok?'Svarte '+r.status+' – sjekk at koden er limt inn og deployet.':DB.proxyOld?'Svarer, men med gammel kode – lim inn ny kode (Kopier koden) og deploy.':'Mellomstasjonen svarer (v2). Trykk «Oppdater nå».'; }
     catch(e){ q('#pxres').textContent='Fikk ikke kontakt – sjekk adressen, og at koden er deployet.'; } };
+  q('#autoopen').onchange=e=>{ st.autoOpen=e.target.checked; save(); if(st.autoOpen){ autoRefresh(); liveTick(); } };
   q('#pnow').onclick=async()=>{ closeSheet(); await refreshAll(true); };
   q('#gsave').onclick=()=>{ st.gemKey=q('#gk').value.trim(); save(); toast('Lagret'); };
 }
