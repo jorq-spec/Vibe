@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e2231a">
+<title>Frostsikring – varmekabel</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#ffffff; --ink:#1a1d21; --muted:#6b7280; --soft:#e7e9ee;
+  --line:#dfe2e8; --accent:#e2231a; --accent-ink:#fff; --good:#1f9d57; --warn:#c9820a;
+  --field:#fff; --shadow:0 1px 2px rgba(20,24,33,.06),0 8px 24px rgba(20,24,33,.05);
+  --r:16px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1114; --card:#181b20; --ink:#eef0f3; --muted:#9aa2ad; --soft:#242831;
+  --line:#2a2f38; --accent:#ff4034; --field:#11141a; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
+}}
+:root[data-theme="dark"]{
+  --bg:#0f1114; --card:#181b20; --ink:#eef0f3; --muted:#9aa2ad; --soft:#242831;
+  --line:#2a2f38; --accent:#ff4034; --field:#11141a; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  padding:0 16px calc(40px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+.wrap{max-width:560px;margin:0 auto}
+header{padding:22px 2px 10px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h1{font-size:21px;line-height:1.2;margin:0;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:13px;margin:3px 0 0}
+.theme{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--muted);
+  width:38px;height:38px;border-radius:11px;font-size:17px;cursor:pointer;flex:none}
+.tabs{display:flex;gap:6px;background:var(--soft);padding:5px;border-radius:14px;margin:6px 0 18px}
+.tabs button{flex:1;appearance:none;border:0;background:transparent;color:var(--muted);font:600 13.5px/1 inherit;
+  padding:10px 6px;border-radius:10px;cursor:pointer;transition:.15s}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.card h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:700}
+label.fld{display:block;margin-bottom:16px}
+label.fld:last-child{margin-bottom:0}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13.5px;font-weight:600;margin-bottom:7px}
+.lbl .v{color:var(--accent);font-variant-numeric:tabular-nums;font-size:15px}
+.hint{color:var(--muted);font-size:12px;font-weight:400;margin-top:6px;line-height:1.45}
+select,input[type=number]{width:100%;appearance:none;border:1px solid var(--line);background:var(--field);color:var(--ink);
+  font:500 16px/1 inherit;padding:13px 14px;border-radius:12px;outline:none}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238a93a0' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center;padding-right:38px}
+input:focus,select:focus{border-color:var(--accent)}
+input[type=range]{-webkit-appearance:none;width:100%;height:36px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:var(--soft)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--accent);
+  border:3px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.25);margin-top:-10px}
+input[type=range]::-moz-range-track{height:6px;border-radius:6px;background:var(--soft)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:3px solid var(--card);border-radius:50%;background:var(--accent)}
+.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:-2px;padding:0 4px;font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* result */
+.result{background:linear-gradient(160deg,var(--accent),#b31910);color:#fff;border:0}
+:root[data-theme="dark"] .result,@media(prefers-color-scheme:dark){.result{background:linear-gradient(160deg,#d81e14,#8f1109)}}
+.result h2{color:rgba(255,255,255,.7)}
+.big{display:flex;align-items:baseline;gap:8px;margin:2px 0}
+.big b{font-size:46px;line-height:1;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big span{font-size:16px;opacity:.85;font-weight:600}
+.reslines{margin-top:14px;border-top:1px solid rgba(255,255,255,.22);padding-top:12px;display:grid;gap:9px}
+.resline{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.resline span:first-child{opacity:.85}
+.resline b{font-variant-numeric:tabular-nums;font-weight:700}
+.note{font-size:12.5px;line-height:1.5;color:var(--muted)}
+.note.in{color:rgba(255,255,255,.9);margin-top:12px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.switch .t{font-size:13.5px;font-weight:600}
+.tog{position:relative;width:48px;height:28px;flex:none}
+.tog input{opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.tog i{position:absolute;inset:0;background:var(--soft);border-radius:20px;transition:.18s;pointer-events:none}
+.tog i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.tog input:checked + i{background:var(--good)}
+.tog input:checked + i::after{transform:translateX(20px)}
+details{border-top:1px solid var(--line)}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;padding:13px 2px;font-weight:600;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--muted);font-size:18px}
+details[open] summary::after{content:"–"}
+.acc p,.acc li{font-size:13px;color:var(--muted);line-height:1.55}
+.acc{padding:0 2px 10px}
+.acc table{width:100%;border-collapse:collapse;font-size:12.5px;margin:4px 0}
+.acc th,.acc td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.acc th{color:var(--muted);font-weight:600}
+.acc td.n,.acc th.n{text-align:right;font-variant-numeric:tabular-nums}
+.foot{color:var(--muted);font-size:11.5px;text-align:center;line-height:1.5;margin:18px 2px 0}
+.hidden{display:none !important}
+.chipwrap{display:flex;gap:6px;flex-wrap:wrap}
+.chip{flex:1;min-width:0;text-align:center;border:1px solid var(--line);background:var(--field);color:var(--muted);
+  padding:11px 4px;border-radius:12px;cursor:pointer;font:600 12.5px/1.25 inherit;transition:.12s}
+.chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.chip small{display:block;font-weight:400;font-size:10.5px;opacity:.8;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Frostsikring</h1>
+      <p class="sub">Effektbehov for varmekabel · W/m</p>
+    </div>
+    <button class="theme" id="theme" title="Bytt tema">◐</button>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="air" class="on">Rør i luft</button>
+    <button data-tab="bur">Nedgravd</button>
+    <button data-tab="tank">Tank</button>
+  </div>
+
+  <!-- ====== LUFT ====== -->
+  <section id="p-air">
+    <div class="card">
+      <h2>Isolert rør i luft</h2>
+
+      <label class="fld">
+        <div class="lbl"><span>Rørdiameter</span></div>
+        <select id="a-pipe"></select>
+      </label>
+
+      <label class="fld">
+        <div class="lbl"><span>Isolasjonstykkelse</span><span class="v" id="a-ins-v">30 mm</span></div>
+        <input type="range" id="a-ins" min="15" max="100" step="1" value="30">
+        <div class="ticks"><span>15</span><span>30</span><span>50</span><span>100 mm</span></div>
+        <div class="hint" id="a-ins-h"></div>
+      </label>
+
+      <label class="fld">
+        <div class="lbl"><span>Temperaturdifferanse ΔT</span><span class="v" id="a-dt-v">30 °C</span></div>
+        <input type="range" id="a-dt" min="5" max="60" step="1" value="30">
+        <div class="ticks"><span>5</span><span>20</span><span>40</span><span>60 °C</span></div>
+        <div class="hint">ΔT = ønsket rørtemperatur − laveste omgivelsestemperatur. Eks.: hold +5 °C når det er −25 °C ute → ΔT = 30.</div>
+      </label>
+
+      <details>
+        <summary>Regn ut ΔT fra temperaturer</summary>
+        <div class="acc">
+          <div class="row2" style="margin-top:4px">
+            <label class="fld" style="margin:0">
+              <div class="lbl"><span>Ønsket på røret</span></div>
+              <input type="number" id="a-twant" value="5" step="1">
+            </label>
+            <label class="fld" style="margin:0">
+              <div class="lbl"><span>Laveste ute</span></div>
+              <input type="number" id="a-tout" value="-25" step="1">
+            </label>
+          </div>
+        </div>
+      </details>
+    </div>
+    <div id="a-out"></div>
+  </section>
+
+  <!-- ====== NEDGRAVD ====== -->
+  <section id="p-bur" class="hidden">
+    <div class="card">
+      <h2>Nedgravd rørledning</h2>
+
+      <label class="fld">
+        <div class="lbl"><span>Rørdiameter</span></div>
+        <select id="b-pipe"></select>
+      </label>
+
+      <label class="fld">
+        <div class="lbl"><span>Klimasone</span></div>
+        <select id="b-zone"></select>
+        <div class="hint" id="b-zone-h"></div>
+      </label>
+
+      <label class="fld">
+        <div class="lbl"><span>Nedgravingsdybde</span><span class="v" id="b-dep-v">800 mm</span></div>
+        <input type="range" id="b-dep" min="500" max="1000" step="25" value="800">
+        <div class="ticks"><span>500</span><span>800</span><span>1000 mm</span></div>
+      </label>
+    </div>
+    <div id="b-out"></div>
+  </section>
+
+  <!-- ====== TANK ====== -->
+  <section id="p-tank" class="hidden">
+    <div class="card">
+      <h2>Tank · P = U · A · ΔT</h2>
+      <label class="fld">
+        <div class="lbl"><span>Varmegjennomgangskoeffisient U</span><span class="v"></span></div>
+        <input type="number" id="t-u" value="0.5" step="0.1" min="0">
+        <div class="hint">W/m²K. Avhenger av isolasjonen. Typisk 0,3–1,0 for en isolert tank.</div>
+      </label>
+      <label class="fld">
+        <div class="lbl"><span>Tankens overflate A</span></div>
+        <input type="number" id="t-a" value="6" step="0.5" min="0">
+        <div class="hint">m² (hele den isolerte overflaten).</div>
+      </label>
+      <label class="fld">
+        <div class="lbl"><span>Temperaturdifferanse ΔT</span><span class="v" id="t-dt-v">30 °C</span></div>
+        <input type="range" id="t-dt" min="5" max="70" step="1" value="30">
+        <div class="ticks"><span>5</span><span>35</span><span>70 °C</span></div>
+      </label>
+    </div>
+    <div id="t-out"></div>
+  </section>
+
+  <!-- ====== Felles innstillinger ====== -->
+  <div class="card">
+    <div class="switch">
+      <div>
+        <div class="t">Sikkerhetsfaktor 1,2</div>
+        <div class="hint" style="margin-top:2px">Anbefalt påslag for uforutsette forhold.</div>
+      </div>
+      <label class="tog"><input type="checkbox" id="sf" checked><i></i></label>
+    </div>
+    <label class="fld" style="margin:16px 0 0">
+      <div class="lbl"><span>Rørlengde (valgfritt)</span></div>
+      <input type="number" id="len" placeholder="meter" step="1" min="0">
+      <div class="hint">Fyll inn for å få totalt effektbehov.</div>
+    </label>
+  </div>
+
+  <!-- ====== Info ====== -->
+  <div class="card">
+    <details>
+      <summary>Valg av kabel &amp; styring</summary>
+      <div class="acc">
+        <p>Seriemotstandskabel <b>TXLP</b> er vanligvis rimeligst for frostsikring, med termostatstyring. For lange vannrør kan <b>DEFROST FLEX</b> brukes. For innvendig montasje: <b>DEFROST PIPE</b> / <b>DEFROST WATER</b>.</p>
+        <p>Maks anbefalt kabeleffekt pr. streng avhenger av rørtemperaturen:</p>
+        <table>
+          <tr><th>Rørtemperatur</th><th class="n">Maks W/m</th></tr>
+          <tr><td>45–50 °C</td><td class="n">10</td></tr>
+          <tr><td>30–45 °C</td><td class="n">15</td></tr>
+          <tr><td>&lt; 30 °C</td><td class="n">20</td></tr>
+        </table>
+        <p>Trengs mer enn maks pr. streng, legg flere kabelstrenger eller en sløyfe (tur–retur). Styr alltid med termostat (utkobling ved ca. 5 °C) – også selvbegrensende kabel, for lavere strømforbruk og lengre levetid.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Montering</summary>
+      <div class="acc">
+        <p>Overflaten skal være ren og uten skarpe kanter. Fest kabelen til røret ca. hver 30 cm med glassfiberteip. Legg selvklebende aluminiumsteip langs/over kabelen for god termisk kontakt før isolering.</p>
+        <p>For jevn varmefordeling legges ofte flere strenger (tur–retur) opp til ca. 100 mm rør; større rør får gjerne fire strenger. Monter kabelen ved ventiler/flenser slik at demontering er mulig uten å kutte den.</p>
+        <p>Skjerm/jordleder skal jordes. Isolasjonsmål kabelen før og etter isolering, og beskytt isolasjonen mot fukt.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Om beregningen</summary>
+      <div class="acc">
+        <p>Verdiene er hentet fra Nexans' frostsikringstabeller og <b>interpoleres</b> mellom tabellpunktene. Rør i luft skaleres lineært med ΔT (P ∝ ΔT); isolasjonstykkelse og nedgravingsdybde interpoleres mellom de oppgitte trinnene.</p>
+        <p>For nedgravde, selvbegrensende kabler som legges parallelt (en sløyfe tur–retur) blir kabeleffekten pr. meter <b>halvparten</b> av tabellverdien.</p>
+        <p>Rund gjerne resultatet opp. Kontroller alltid mot gjeldende datablad og velg kabel/spenning etter produsentens kurvediagram.</p>
+      </div>
+    </details>
+  </div>
+
+  <p class="foot">Basert på Nexans frostsikringshåndbok · Del 2 Applikasjoner.<br>Veiledende verdier – ansvar for endelig dimensjonering ligger hos prosjekterende.</p>
+</div>
+
+<script>
+const AIR_PIPES=[{mm:33,i:'1"'},{mm:42,i:'1¼"'},{mm:48,i:'1½"'},{mm:60,i:'2"'},{mm:75,i:'2½"'},{mm:89,i:'3"'},{mm:114,i:'4"'},{mm:140,i:'5"'},{mm:165,i:'6"'},{mm:194,i:'7"'},{mm:219,i:'8"'},{mm:245,i:'9"'},{mm:267,i:'10"'}];
+const THICK=[15,20,25,30,40,50,100];
+// W/m ved ΔT=20 for hver [15,20,25,30,40,50,100] mm isolasjon
+const AIR20={33:[8,7,6,5,5,4,3],42:[10,8,7,6,5,5,3],48:[11,9,8,7,6,5,3.5],60:[13,10,9,8,6,6,4],75:[16,12,10,9,7,6,4],89:[18,14,12,10,8,7,4.5],114:[22,15,12,10,8,7,5],140:[28,21,17,14,11,10,6],165:[30,24,20,17,14,11,7],194:[34,28,22,19,15,13,8],219:[40,30,25,21,17,14,8],245:[43,34,27,23,18,15,9],267:[46,37,30,26,20,16,10]};
+const BUR_PIPES=[{mm:21,i:'½"'},{mm:27,i:'¾"'},{mm:33,i:'1"'},{mm:42,i:'1¼"'},{mm:48,i:'1½"'},{mm:60,i:'2"'},{mm:75,i:'2½"'},{mm:89,i:'3"'},{mm:114,i:'4"'},{mm:165,i:'6"'}];
+const DEPTH=[500,800,1000];
+// [sone1,2,3,4] hver = [500,800,1000 mm]
+const BUR={21:[[3,2,2],[4,3,3],[6,5,5],[7,6,6]],27:[[4,3,2],[6,4,4],[8,7,6],[9,8,7]],33:[[5,4,3],[7,5,4],[10,8,7],[11,10,9]],42:[[6,4,3],[8,6,5],[12,10,9],[14,12,11]],48:[[7,5,4],[9,7,6],[14,11,10],[16,14,13]],60:[[8,6,4],[12,9,7],[17,14,12],[20,17,16]],75:[[10,8,5],[15,11,9],[21,17,15],[25,22,20]],89:[[12,9,6],[17,13,11],[25,21,18],[30,26,23]],114:[[16,11,8],[22,17,13],[32,26,23],[38,33,29]],165:[[22,16,11],[32,24,19],[46,38,33],[55,47,42]]};
+const ZONES=['Sone 1 – Kyststrøk','Sone 2 – Innlandsklima','Sone 3 – Strengt innlandsklima','Sone 4 – Eks. kaldt innlandsklima'];
+const ZONE_H=['Mildt kystklima.','Vanlig innlandsklima.','Kaldt innland, strenge vintre.','Ekstremt kaldt innland.'];
+
+const $=s=>document.querySelector(s);
+function pw(xs,ys,x){ if(x<=xs[0])return ys[0]; if(x>=xs[xs.length-1])return ys[ys.length-1];
+  for(let k=1;k<xs.length;k++){ if(x<=xs[k]){ const t=(x-xs[k-1])/(xs[k]-xs[k-1]); return ys[k-1]+t*(ys[k]-ys[k-1]); } } return ys[ys.length-1]; }
+const nf=(n,d=1)=>n.toLocaleString('nb-NO',{minimumFractionDigits:d,maximumFractionDigits:d});
+const SF=1.2;
+
+// fyll selects
+AIR_PIPES.forEach(p=>$('#a-pipe').add(new Option(`${p.i}  ·  ${p.mm} mm`,p.mm)));
+BUR_PIPES.forEach(p=>$('#b-pipe').add(new Option(`${p.i}  ·  ${p.mm} mm`,p.mm)));
+ZONES.forEach((z,k)=>$('#b-zone').add(new Option(z,k)));
+$('#a-pipe').value=60; $('#b-pipe').value=60;
+
+// state
+const LS='frostsikring_v1';
+function load(){ try{ return JSON.parse(localStorage.getItem(LS))||{}; }catch(e){ return {}; } }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify({
+  tab:curTab, apipe:$('#a-pipe').value, ins:$('#a-ins').value, adt:$('#a-dt').value,
+  bpipe:$('#b-pipe').value, zone:$('#b-zone').value, dep:$('#b-dep').value,
+  tu:$('#t-u').value, ta:$('#t-a').value, tdt:$('#t-dt').value,
+  sf:$('#sf').checked, len:$('#len').value, theme:document.documentElement.dataset.theme||''
+})); }catch(e){} }
+
+// resultat-kort bygger
+function resCard(wm, extra){
+  const sf=$('#sf').checked; const dim=sf?wm*SF:wm;
+  const len=parseFloat($('#len').value);
+  let lines='';
+  if(sf) lines+=`<div class="resline"><span>Med sikkerhetsfaktor 1,2</span><b>${nf(dim)} W/m</b></div>`;
+  if(len>0){ lines+=`<div class="resline"><span>Totalt på ${nf(len,0)} m</span><b>${nf(dim*len,0)} W</b></div>`; }
+  return `<div class="card result">
+    <h2>Effektbehov</h2>
+    <div class="big"><b>${nf(wm)}</b><span>W/m</span></div>
+    <div class="reslines">${lines||'<div class="resline"><span>Slå på sikkerhetsfaktor eller legg inn lengde for mer.</span></div>'}</div>
+    ${extra?`<div class="note in">${extra}</div>`:''}
+  </div>`;
+}
+
+function calcAir(){
+  const mm=+$('#a-pipe').value, ins=+$('#a-ins').value, dt=+$('#a-dt').value;
+  $('#a-ins-v').textContent=ins+' mm'; $('#a-dt-v').textContent=dt+' °C';
+  // nærmeste tabelltrinn-info
+  const exact=THICK.includes(ins);
+  $('#a-ins-h').textContent=exact?`Tabellverdi for ${ins} mm.`:`Interpolert mellom ${THICK.filter(t=>t<ins).pop()} og ${THICK.find(t=>t>ins)} mm.`;
+  const c20=pw(THICK,AIR20[mm],ins);      // W/m ved ΔT=20
+  const wm=c20/20*dt;                      // lineært med ΔT
+  const maxPer=20; // info
+  let extra=`Gjelder innvendig rørtemperatur ca. ΔT over omgivelsene. Trengs mer enn 10–20 W/m pr. streng, bruk flere strenger.`;
+  $('#a-out').innerHTML=resCard(wm, extra);
+}
+function calcBur(){
+  const mm=+$('#b-pipe').value, z=+$('#b-zone').value, dep=+$('#b-dep').value;
+  $('#b-dep-v').textContent=dep+' mm'; $('#b-zone-h').textContent=ZONE_H[z];
+  const wm=pw(DEPTH,BUR[mm][z],dep);
+  $('#b-out').innerHTML=resCard(wm,`Selvbegrensende kabel i sløyfe (tur–retur) gir halv effekt pr. meter: ca. <b>${nf(wm/2)} W/m</b>.`);
+}
+function calcTank(){
+  const u=parseFloat($('#t-u').value)||0, a=parseFloat($('#t-a').value)||0, dt=+$('#t-dt').value;
+  $('#t-dt-v').textContent=dt+' °C';
+  const p=u*a*dt;
+  const sf=$('#sf').checked, dim=sf?p*SF:p;
+  $('#t-out').innerHTML=`<div class="card result">
+    <h2>Effektbehov tank</h2>
+    <div class="big"><b>${nf(p,0)}</b><span>W totalt</span></div>
+    <div class="reslines">
+      ${sf?`<div class="resline"><span>Med sikkerhetsfaktor 1,2</span><b>${nf(dim,0)} W</b></div>`:''}
+      <div class="resline"><span>P = U · A · ΔT</span><b>${nf(u,1)} · ${nf(a,1)} · ${dt}</b></div>
+    </div>
+    <div class="note in">Velg en varmekabel/matte som dekker effekten, og styr med termostat.</div>
+  </div>`;
+}
+function calcAll(){ calcAir(); calcBur(); calcTank(); save(); }
+
+// ΔT fra temperaturer
+function syncDt(){ const w=parseFloat($('#a-twant').value), o=parseFloat($('#a-tout').value);
+  if(!isNaN(w)&&!isNaN(o)){ let d=Math.round(w-o); d=Math.max(1,Math.min(60,d)); $('#a-dt').value=d; calcAir(); save(); } }
+$('#a-twant').oninput=syncDt; $('#a-tout').oninput=syncDt;
+
+// tabs
+let curTab='air';
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  curTab=b.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  ['air','bur','tank'].forEach(t=>$('#p-'+t).classList.toggle('hidden',t!==curTab));
+  save();
+});
+
+// tema
+$('#theme').onclick=()=>{ const r=document.documentElement;
+  const cur=r.dataset.theme|| (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+  r.dataset.theme=cur==='dark'?'light':'dark'; save(); };
+
+// bind
+['#a-pipe','#a-ins','#a-dt','#b-pipe','#b-zone','#b-dep','#t-u','#t-a','#t-dt','#sf','#len'].forEach(s=>{
+  $(s).addEventListener('input',calcAll);
+});
+
+// gjenopprett
+(function(){ const s=load();
+  if(s.theme) document.documentElement.dataset.theme=s.theme;
+  if(s.apipe) $('#a-pipe').value=s.apipe; if(s.ins) $('#a-ins').value=s.ins; if(s.adt) $('#a-dt').value=s.adt;
+  if(s.bpipe) $('#b-pipe').value=s.bpipe; if(s.zone) $('#b-zone').value=s.zone; if(s.dep) $('#b-dep').value=s.dep;
+  if(s.tu) $('#t-u').value=s.tu; if(s.ta) $('#t-a').value=s.ta; if(s.tdt) $('#t-dt').value=s.tdt;
+  if(s.sf!==undefined) $('#sf').checked=s.sf; if(s.len) $('#len').value=s.len;
+  if(s.tab){ const btn=document.querySelector(`.tabs button[data-tab="${s.tab}"]`); if(btn) btn.click(); }
+})();
+calcAll();
+</script>
+</body>
+</html>
