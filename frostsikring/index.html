@@ -398,7 +398,7 @@ const cableW=(w10,T)=>Math.max(0, w10*(TMAX-T)/(TMAX-10));
 
 function chartSVG(k,w10,tout,Ts,actual){
   const x0=tout, x1=70, lossAt=x=>k*(x-tout), cabAt=x=>cableW(w10,x);
-  let ymax=Math.max(cabAt(x0), lossAt(x1), 8); ymax=Math.ceil(ymax/5)*5;
+  let ymax=Math.max(cabAt(x0), lossAt(x1), 8); const ystep=ymax<=20?5:ymax<=50?10:20; ymax=Math.ceil(ymax/ystep)*ystep;
   const W=340,H=210,ML=34,MR=12,MT=12,MB=28, PW=W-ML-MR, PH=H-MT-MB;
   const X=x=>ML+(x-x0)/(x1-x0)*PW, Y=y=>MT+PH-(Math.min(y,ymax)/ymax)*PH;
   const loss=`${X(x0)},${Y(0)} ${X(x1)},${Y(lossAt(x1))}`;
@@ -407,11 +407,15 @@ function chartSVG(k,w10,tout,Ts,actual){
   let marks='';
   if(x0<0&&x1>0) marks+=`<line x1="${X(0)}" y1="${MT}" x2="${X(0)}" y2="${MT+PH}" style="stroke:var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>`;
   const dot=(Ts>=x0&&Ts<=x1)?`<circle cx="${X(Ts)}" cy="${Y(actual)}" r="4.5" style="fill:var(--ink)"/><circle cx="${X(Ts)}" cy="${Y(actual)}" r="4.5" fill="none" style="stroke:var(--card)" stroke-width="1.5"/>`:'';
+  let yg='';
+  for(let v=0; v<=ymax+0.01; v+=ystep){
+    if(v>0) yg+=`<line x1="${ML}" y1="${Y(v)}" x2="${W-MR}" y2="${Y(v)}" style="stroke:var(--line)" stroke-width="1" opacity=".5"/>`;
+    yg+=`<text x="${ML-4}" y="${Y(v)+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${v}</text>`;
+  }
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kabelkurve mot varmetap">
     <line x1="${ML}" y1="${MT}" x2="${ML}" y2="${MT+PH}" style="stroke:var(--line)"/>
     <line x1="${ML}" y1="${MT+PH}" x2="${W-MR}" y2="${MT+PH}" style="stroke:var(--line)"/>
-    <text x="${ML-4}" y="${Y(ymax)+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${ymax}</text>
-    <text x="${ML-4}" y="${Y(0)+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">0</text>
+    ${yg}
     <text x="4" y="${MT+PH/2}" font-size="9" style="fill:var(--muted)" transform="rotate(-90 10,${MT+PH/2})" text-anchor="middle">W/m</text>
     ${xticks.map(t=>`<text x="${X(t)}" y="${MT+PH+13}" text-anchor="middle" font-size="9" style="fill:var(--muted)">${t}</text>`).join('')}
     <text x="${W-MR}" y="${MT+PH+24}" text-anchor="end" font-size="9" style="fill:var(--muted)">rørtemp °C</text>
