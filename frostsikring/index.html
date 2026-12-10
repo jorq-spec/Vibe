@@ -144,6 +144,7 @@ svg.chart{width:100%;height:auto;display:block;margin:10px 0 2px}
     <button data-tab="air" class="on">Rør i luft</button>
     <button data-tab="bur">Nedgravd</button>
     <button data-tab="tank">Tank</button>
+    <button data-tab="gutter">Takrenne</button>
   </div>
 
   <!-- ====== LUFT ====== -->
@@ -252,6 +253,46 @@ svg.chart{width:100%;height:auto;display:block;margin:10px 0 2px}
     <div id="t-out"></div>
   </section>
 
+  <!-- ====== TAKRENNE (TXLP) ====== -->
+  <section id="p-gutter" class="hidden">
+    <div class="card">
+      <h2>Snømelting · takrenne &amp; nedløp (TXLP)</h2>
+      <div class="row2">
+        <label class="fld">
+          <div class="lbl"><span>Rennelengde</span></div>
+          <input type="number" id="g-gut" value="12" step="1" min="0">
+          <div class="hint">meter renne</div>
+        </label>
+        <label class="fld">
+          <div class="lbl"><span>Nedløp</span></div>
+          <input type="number" id="g-down" value="6" step="1" min="0">
+          <div class="hint">meter (høyde)</div>
+        </label>
+      </div>
+      <div class="row2">
+        <label class="fld">
+          <div class="lbl"><span>Strenger i renne</span></div>
+          <select id="g-rr"><option>1</option><option selected>2</option></select>
+        </label>
+        <label class="fld">
+          <div class="lbl"><span>Strenger i nedløp</span></div>
+          <select id="g-rd"><option selected>1</option><option>2</option></select>
+        </label>
+      </div>
+      <label class="fld">
+        <div class="lbl"><span>Spenning</span></div>
+        <select id="g-v"><option value="230" selected>230 V</option><option value="400">400 V</option></select>
+      </label>
+      <label class="fld" style="margin-bottom:0">
+        <div class="lbl"><span>Ønsket effekt pr. meter kabel</span><span class="v" id="g-w-v">40 W/m</span></div>
+        <input type="range" id="g-w" min="20" max="60" step="1" value="40">
+        <div class="ticks"><span>20</span><span>40</span><span>60 W/m</span></div>
+        <div class="hint">Vanlig 30–50 W/m i renne og nedløp. Serieresistiv kabel gir samme W/m langs hele lengden – du kapper lengden og velger motstand.</div>
+      </label>
+    </div>
+    <div id="g-out"></div>
+  </section>
+
   <!-- ====== Felles innstillinger ====== -->
   <div class="card">
     <div class="switch">
@@ -337,6 +378,7 @@ function save(){ try{ localStorage.setItem(LS,JSON.stringify({
   bpipe:$('#b-pipe').value, zone:$('#b-zone').value, dep:$('#b-dep').value,
   tu:$('#t-u').value, ta:$('#t-a').value, tdt:$('#t-dt').value,
   sf:$('#sf').checked, len:$('#len').value, ctype:$('#c-type').value, ctout:$('#c-tout').value,
+  ggut:$('#g-gut').value, gdown:$('#g-down').value, grr:$('#g-rr').value, grd:$('#g-rd').value, gv:$('#g-v').value, gw:$('#g-w').value,
   theme:document.documentElement.dataset.theme||''
 })); }catch(e){} }
 
@@ -451,7 +493,50 @@ function calcCable(){
     <p class="hint">Krysningspunktet = der kabelens avgitte effekt møter varmetapet. Vedvarende effekt ≈ varmetapet ved likevekt, <b>ikke</b> merkeeffekten. Kaldstart gir kort høyere innkoblingsstrøm (viktig for kurssikring). Forenklet lineær kabelkurve: merkeeffekt ved 10 °C, fallende mot 0 ved ${TMAX} °C.</p>`;
 }
 
-function calcAll(){ calcAir(); calcBur(); calcTank(); save(); }
+// ---- Takrenne / snømelting (TXLP serieresistiv) ----
+const TXLP_R=[0.05,0.07,0.09,0.13,0.20,0.30,0.49,0.70,1.00,1.40,2.50,3.50,5.35,7.70,12.70];
+function calcGutter(){
+  const gut=parseFloat($('#g-gut').value)||0, down=parseFloat($('#g-down').value)||0;
+  const rr=+$('#g-rr').value, rd=+$('#g-rd').value, U=+$('#g-v').value, target=+$('#g-w').value;
+  $('#g-w-v').textContent=target+' W/m';
+  const L=gut*rr + down*rd;
+  if(L<=0){ $('#g-out').innerHTML='<div class="card"><p class="hint" style="margin:0">Fyll inn renne- og/eller nedløpslengde.</p></div>'; return; }
+  const rows=TXLP_R.map(r=>{ const R=r*L, P=U*U/R, w=P/L, I=U/R; return {r,R,P,w,I}; });
+  let bi=0; rows.forEach((x,i)=>{ if(Math.abs(x.w-target)<Math.abs(rows[bi].w-target)) bi=i; });
+  const best=rows[bi];
+  // advarsler
+  const wmin=rows[rows.length-1].w, wmax=rows[0].w;
+  let warn=`Serieresistiv kabel: effekten fordeles jevnt over hele lengden (${nf(L,0)} m). Egen kurs med jordfeilvern, styrt av termostat/snøsensor.`;
+  if(best.I>16) warn=`⚠ ${nf(best.I,1)} A – for høyt for én 16 A-kurs. Del opp i flere kurser eller bruk 400 V. `+warn;
+  else if(best.I>10) warn=`Ca. ${nf(best.I,1)} A – krever egen 16 A-kurs. `+warn;
+  if(best.w>55) warn=`⚠ Høy W/m (${nf(best.w)}) – sjekk maks kappetemperatur. `+warn;
+  if(target<wmin-0.5) warn=`⚠ Strekket er for kort for ${U} V – laveste mulige er ca. ${nf(wmin)} W/m. Øk lengden (sløyfe/flere strenger) eller bruk selvbegrensende kabel. `+warn;
+  else if(target>wmax+0.5) warn=`⚠ Strekket er for langt – høyeste mulige er ca. ${nf(wmax)} W/m. Del i flere kurser. `+warn;
+  // tabell: 5 verdier rundt beste
+  const a=Math.max(0,bi-2), b=Math.min(rows.length,a+5), a2=Math.max(0,b-5);
+  let tr='';
+  for(let i=a2;i<b;i++){ const x=rows[i]; const hl=i===bi;
+    tr+=`<tr${hl?' style="background:color-mix(in srgb,var(--accent) 12%,transparent)"':''}><td class="n"${hl?' style="font-weight:700;color:var(--accent)"':''}>${nf(x.r,2)}</td><td class="n">${nf(x.w)}</td><td class="n">${nf(x.P,0)}</td><td class="n">${nf(x.I,1)}</td></tr>`;
+  }
+  $('#g-out').innerHTML=`
+    <div class="card result">
+      <h2>Anbefalt TXLP · ${U} V</h2>
+      <div class="big"><b>${nf(best.r,2)}</b><span>Ω/m</span></div>
+      <div class="reslines">
+        <div class="resline"><span>Effekt pr. meter</span><b>${nf(best.w)} W/m</b></div>
+        <div class="resline"><span>Total kabellengde</span><b>${nf(L,0)} m</b></div>
+        <div class="resline"><span>Total effekt</span><b>${nf(best.P,0)} W</b></div>
+        <div class="resline"><span>Strøm</span><b>${nf(best.I,1)} A</b></div>
+      </div>
+      <div class="note in">${warn}</div>
+    </div>
+    <div class="card"><details open><summary>Motstandsverdier (${U} V, ${nf(L,0)} m)</summary><div class="acc">
+      <table><tr><th class="n">Ω/m</th><th class="n">W/m</th><th class="n">Total W</th><th class="n">A</th></tr>${tr}</table>
+      <p class="hint" style="margin-top:6px">Lavere motstand gir mer effekt (og strøm). Lengden settes av renne × strenger + nedløp × strenger.</p>
+    </div></details></div>`;
+}
+
+function calcAll(){ calcAir(); calcBur(); calcTank(); calcGutter(); save(); }
 
 // ΔT fra temperaturer
 function syncDt(){ const w=parseFloat($('#a-twant').value), o=parseFloat($('#a-tout').value);
@@ -463,7 +548,7 @@ let curTab='air';
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
   curTab=b.dataset.tab;
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  ['air','bur','tank'].forEach(t=>$('#p-'+t).classList.toggle('hidden',t!==curTab));
+  ['air','bur','tank','gutter'].forEach(t=>$('#p-'+t).classList.toggle('hidden',t!==curTab));
   save();
 });
 
@@ -473,7 +558,7 @@ $('#theme').onclick=()=>{ const r=document.documentElement;
   r.dataset.theme=cur==='dark'?'light':'dark'; save(); };
 
 // bind
-['#a-pipe','#a-ins','#a-dt','#c-type','#c-tout','#b-pipe','#b-zone','#b-dep','#t-u','#t-a','#t-dt','#sf','#len'].forEach(s=>{
+['#a-pipe','#a-ins','#a-dt','#c-type','#c-tout','#b-pipe','#b-zone','#b-dep','#t-u','#t-a','#t-dt','#g-gut','#g-down','#g-rr','#g-rd','#g-v','#g-w','#sf','#len'].forEach(s=>{
   $(s).addEventListener('input',calcAll);
 });
 
@@ -485,6 +570,8 @@ $('#theme').onclick=()=>{ const r=document.documentElement;
   if(s.tu) $('#t-u').value=s.tu; if(s.ta) $('#t-a').value=s.ta; if(s.tdt) $('#t-dt').value=s.tdt;
   if(s.sf!==undefined) $('#sf').checked=s.sf; if(s.len) $('#len').value=s.len;
   if(s.ctype) $('#c-type').value=s.ctype; if(s.ctout!==undefined&&s.ctout!=='') $('#c-tout').value=s.ctout;
+  if(s.ggut!==undefined&&s.ggut!=='') $('#g-gut').value=s.ggut; if(s.gdown!==undefined&&s.gdown!=='') $('#g-down').value=s.gdown;
+  if(s.grr) $('#g-rr').value=s.grr; if(s.grd) $('#g-rd').value=s.grd; if(s.gv) $('#g-v').value=s.gv; if(s.gw) $('#g-w').value=s.gw;
   if(s.tab){ const btn=document.querySelector(`.tabs button[data-tab="${s.tab}"]`); if(btn) btn.click(); }
 })();
 calcAll();
