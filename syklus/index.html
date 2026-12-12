@@ -48,7 +48,7 @@ h1{font-size:22px;margin:0;letter-spacing:-.02em}
 .btn.danger{background:transparent;color:var(--per);border:1px solid var(--per)}
 .row{display:flex;gap:10px;align-items:center}
 .row>*{flex:1}
-input[type=number],input[type=date],textarea,select{width:100%;appearance:none;border:1px solid var(--line);background:var(--field);color:var(--ink);font:500 16px/1.3 inherit;padding:12px 13px;border-radius:12px;outline:none}
+input[type=number],input[type=date],textarea,select{width:100%;appearance:none;border:1px solid var(--line);background:var(--field);color:var(--ink);font-family:inherit;font-size:16px;font-weight:500;line-height:1.3;padding:12px 13px;border-radius:12px;outline:none}
 textarea{min-height:76px;resize:vertical;font-weight:400}
 input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 label.f{display:block;margin-bottom:12px} label.f>span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
@@ -150,6 +150,38 @@ svg.chart{width:100%;height:auto;display:block}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .cd.due{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--card))}
 .cd.due::after{content:"T";position:absolute;bottom:3px;font-size:9px;font-weight:800;color:var(--accent)}
+:root{--fbm:85%;--glow:rgba(255,255,255,.8)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--fbm:18%;--glow:rgba(255,255,255,.07)}}
+:root[data-theme="dark"]{--fbm:18%;--glow:rgba(255,255,255,.07)}
+.hero{background:linear-gradient(180deg,color-mix(in srgb,var(--fb) var(--fbm),var(--card)),var(--card) 80%);text-align:center;padding:14px 12px 18px}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.fruitbox{flex:1;max-width:240px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 46%,var(--glow),transparent 68%);display:flex;align-items:center;justify-content:center}
+.fruit{width:90%;height:90%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.08));animation:pop .35s ease}
+@keyframes pop{from{transform:scale(.86);opacity:.2}to{transform:none;opacity:1}}
+.arr{appearance:none;border:0;background:var(--card);width:42px;height:42px;border-radius:50%;font-size:26px;line-height:1;box-shadow:var(--shadow);cursor:pointer;color:var(--ink);flex:none;padding-bottom:3px}
+.arr:disabled{opacity:.25}
+.wkbig{font-size:30px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.fr{font-size:18px;font-weight:700;margin-top:8px}
+.sizes{display:flex;gap:8px;justify-content:center;margin-top:9px;flex-wrap:wrap}
+.sizes span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px}
+.here{margin-top:10px;font-size:14px;color:var(--accent)}
+.wkscroll{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;margin:-4px 0 2px;scrollbar-width:none;scroll-behavior:smooth}
+.wkscroll::-webkit-scrollbar{display:none}
+.wkc{flex:0 0 auto;appearance:none;border:1px solid var(--line);background:var(--card);width:42px;height:42px;border-radius:13px;font-weight:700;font-size:14px;cursor:pointer;position:relative;color:var(--ink)}
+.wkc.on{background:var(--accent);color:#fff;border-color:transparent}
+.wkc.cur::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--accent)}
+.wkc.on.cur::after{background:#fff}
+.pgbar{position:relative;height:10px;border-radius:6px;background:var(--soft);margin:14px 0 6px}
+.pgbar i{position:absolute;top:0;height:100%}
+.pgbar i:first-child{border-radius:6px 0 0 6px} .pgbar i:nth-child(3){border-radius:0 6px 6px 0}
+.pgbar b{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--card);border:4px solid var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.pgbar u{position:absolute;top:-4px;height:18px;width:2px;margin-left:-1px;background:var(--ink);opacity:.45}
+.pgl{position:relative;height:15px;font-size:11px;color:var(--muted)}
+.pgl span{position:absolute;top:0} .pgl span:nth-child(2){left:33.3%} .pgl span:nth-child(3){left:66.7%} .pgl span:nth-child(4){right:0}
+.wtxt{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.wtxt p{margin:0;font-size:14.5px;line-height:1.5}
+.wi{font-size:20px;line-height:1.25;flex:none;width:26px;text-align:center}
+.wtxt.tip{background:var(--soft);border-radius:12px;padding:10px 12px;margin-bottom:0}
 .hidden{display:none!important}
 </style>
 </head>
@@ -191,7 +223,7 @@ const SEX=['Beskyttet','Ubeskyttet'], SEXX=['Smertefullt','Blødning etter','Org
 const DIS=['Tørr','Klebrig','Kremaktig','Eggehvite','Vannaktig','Uvanlig'];
 const FAC=['Stress','Syk','Reise','Alkohol','Trening','Dårlig søvn','P-pille tatt','Medisin','Graviditetstest neg.','Graviditetstest pos.'];
 const LH=['Negativ','Svak','Positiv'];
-const PREGS=['Kvalme','Oppkast','Halsbrann','Trøtthet','Ryggsmerter','Bekkensmerter','Leggkramper','Hovne ben','Kynnere','Kjente spark','Hyppig vannlating','Tett nese','Søvnvansker','Matlyst/aversjoner'];
+const PREGS=['Kvalme','Oppkast','Trøtthet','Ømme bryster','Hodepine','Svimmelhet','Halsbrann','Forstoppelse','Oppblåsthet','Ryggsmerter','Bekkensmerter','Leggkramper','Hovne ben','Kynnere','Kjente spark','Hyppig vannlating','Tett nese','Søvnvansker','Humørsvingninger','Matlyst/aversjoner','Pustebesvær','Kløe'];
 const APPT=['Jordmor','Lege','Ultralyd','Blodprøve'];
 const OUTC=['Fødsel','Spontanabort','Avbrutt','Annet'];
 const FRUIT={4:'et valmuefrø',5:'et sesamfrø',6:'en linse',7:'et blåbær',8:'et bringebær',9:'en drue',10:'et jordbær',11:'en fiken',12:'en lime',13:'en sitron',14:'en nektarin',15:'et eple',16:'en avokado',17:'en pære',18:'en paprika',19:'en mango',20:'en banan',21:'en gulrot',22:'en papaya',23:'en grapefrukt',24:'en maiskolbe',25:'en blomkål',26:'et salathode',27:'en brokkoli',28:'en aubergine',29:'et butternutgresskar',30:'et kålhode',31:'en kokosnøtt',32:'en squash',33:'en ananas',34:'en cantaloupmelon',35:'en honningmelon',36:'et romanosalathode',37:'en bunt mangold',38:'en purre',39:'en liten vannmelon',40:'et lite gresskar'};
@@ -341,7 +373,9 @@ function render(){
   else if(TAB==='cal') v.innerHTML=vCal();
   else if(TAB==='ana') v.innerHTML=vAna();
   else v.innerHTML=vMore();
-  $('#ttl').textContent={home:'Syklus',cal:'Kalender',ana:'Analyse',more:'Mer'}[TAB];
+  $('#ttl').textContent={home:DB.preg?'Graviditet':'Syklus',cal:'Kalender',ana:'Analyse',more:'Mer'}[TAB];
+  const tb=document.querySelector('nav.tabs [data-tab="home"]'), pr=!!DB.preg;
+  if(tb.dataset.pr!==String(pr)){ tb.dataset.pr=pr; tb.innerHTML=pr?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Graviditet':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4a8 8 0 0 1 7.4 5" stroke-width="3"/></svg>Syklus'; }
 }
 
 /* ================= Hjem ================= */
@@ -443,25 +477,171 @@ function vPost(PR){
     <div style="margin-top:12px">${summary(d)||'<span class="small muted">Ingenting logget i dag ennå.</span>'}</div>
     <button class="btn ghost" style="margin-top:12px" data-act="logtoday">Logg symptomer, smerter og mer</button></div>`;
 }
+/* ================= Graviditetsmodul ================= */
+const LEN={4:'ca. 1 mm',5:'ca. 2 mm',6:'ca. 5 mm',7:'ca. 1,3 cm',8:'ca. 1,6 cm',9:'ca. 2,3 cm',10:'ca. 3 cm',11:'ca. 4 cm',12:'ca. 5,4 cm',13:'ca. 7,4 cm',14:'ca. 8,7 cm',15:'ca. 10 cm',16:'ca. 11,6 cm',17:'ca. 13 cm',18:'ca. 14 cm',19:'ca. 15 cm',20:'ca. 25 cm',21:'ca. 27 cm',22:'ca. 28 cm',23:'ca. 29 cm',24:'ca. 30 cm',25:'ca. 35 cm',26:'ca. 36 cm',27:'ca. 37 cm',28:'ca. 38 cm',29:'ca. 39 cm',30:'ca. 40 cm',31:'ca. 41 cm',32:'ca. 42 cm',33:'ca. 44 cm',34:'ca. 45 cm',35:'ca. 46 cm',36:'ca. 47 cm',37:'ca. 49 cm',38:'ca. 50 cm',39:'ca. 51 cm',40:'ca. 51 cm',41:'ca. 52 cm',42:'ca. 52 cm'};
+const WK={
+4:['Det befruktede egget har festet seg i livmorslimhinnen, og morkaken og fosterhinnene begynner å dannes.','Mensen uteblir. Noen merker ømme bryster, trøtthet eller lett murring i magen.','Ta folattilskudd (400 µg daglig) de første 12 ukene hvis du ikke allerede gjør det.'],
+5:['Nevralrøret, som blir hjerne og ryggmarg, lukker seg, og hjertet begynner å ta form.','Graviditetstesten er nå tydelig positiv. Kvalme og trøtthet er vanlig.','Bestill time hos jordmor eller fastlege til første svangerskapskontroll.'],
+6:['Hjertet har begynt å slå, og små knopper som skal bli armer og bein vokser frem.','Kvalmen er ofte verst mellom uke 6 og 12. Små, hyppige måltider kan hjelpe.','Unngå alkohol og røyk, og spør legen om medisinene du bruker.'],
+7:['Hjernen vokser raskt, og ansiktet får anlegg til øyne, nese og munn.','Du må kanskje oftere på do fordi nyrene jobber mer og livmoren vokser.','Unngå rått kjøtt, upasteurisert melk og fisk med mye kvikksølv.'],
+8:['Fingre og tær begynner å dannes, og embryoet beveger seg litt, selv om du ikke kjenner det.','Brystene kan bli større og ømmere, og mange er ekstra trøtte.','Hvil når du kan. Trøtthet i første trimester er helt normalt.'],
+9:['Alle de viktigste organene er anlagt, og den lille «halen» er nesten borte.','Humøret kan svinge på grunn av hormonendringene.','Rolig mosjon som gåturer og svømming passer for de fleste gravide.'],
+10:['Fra nå kalles babyen et foster. Armer og bein kan bøyes, og neglene begynner å vokse.','Blodvolumet øker, og noen får tett nese eller neseblod.','Tidlig ultralyd tilbys vanligvis mellom uke 11 og 14.'],
+11:['Fosteret kan åpne og lukke hendene, og hodet utgjør nesten halve lengden.','Hos mange begynner kvalmen å avta litt.','Drikk godt med vann. Det hjelper mot både forstoppelse og hodepine.'],
+12:['Refleksene er på plass: fosteret kan krølle tærne og gjøre sugebevegelser.','Etter uke 12 synker risikoen for spontanabort betydelig.','Mange velger å fortelle nyheten rundt nå.'],
+13:['Stemmebånd og fingeravtrykk er under utvikling.','Siste uke av første trimester. Mange får mer energi fremover.','Fuktighetskrem kan lindre stram og kløende hud på magen.'],
+14:['Fosteret kan myse og grimasere, og et fint hårlag (lanugo) begynner å vokse.','Andre trimester starter, for mange den mest behagelige perioden.','Spør jordmor om kikhoste- og influensavaksine, som anbefales gravide i 2. og 3. trimester.'],
+15:['Skjelettet blir hardere, og fosteret beveger armer og bein mye.','Magen begynner å synes hos mange, særlig i andre svangerskap.','Sov gjerne på siden med en pute mellom knærne.'],
+16:['Øynene kan bevege seg sakte, og hjertet slår nesten dobbelt så fort som ditt.','Noen kjenner de første lette bevegelsene, som bobler eller flagring.','Rutineultralyden tilbys i uke 17–19.'],
+17:['Et fettlag begynner å bygges opp under huden, og navlestrengen blir kraftigere.','Økt matlyst er vanlig. Noen får tett nese.','Har du ikke fått time til rutineultralyd, er det lurt å sjekke nå.'],
+18:['Ørene er på plass, og fosteret kan oppfatte lyder fra kroppen din.','Svimmelhet kan komme av lavere blodtrykk. Reis deg rolig.','Rutineultralyden sjekker organer, vekst og hvor morkaken sitter.'],
+19:['Huden dekkes av et beskyttende lag, fosterfett (vernix).','Mange kjenner bevegelser nå, særlig når de hviler.','Hos førstegangsgravide kan det ta noen uker til før bevegelsene blir tydelige.'],
+20:['Halvveis! Fosteret har perioder med søvn og våkenhet, og kan ha hikke.','Livmoren når omtrent opp til navlen.','Fra nå oppgis lengden fra isse til hæl, ikke fra isse til sete.'],
+21:['Fosteret svelger fostervann, og fordøyelsen øver seg.','Strekkmerker kan dukke opp. De blekner ofte etter fødselen.','Tenk gjerne på fødselsforberedende kurs.'],
+22:['Øyelokk og øyenbryn er formet, og grepet blir sterkere.','Rygg- og bekkenplager blir vanligere.','Snakk med jordmor hvis bekkenet gjør vondt. Fysioterapi kan hjelpe.'],
+23:['Lungene utvikler blodårer og forbereder seg på å puste.','Hovne ankler om kvelden er vanlig. Legg beina høyt.','Kontakt jordmor eller lege ved plutselig hevelse i ansikt eller hender, sterk hodepine eller synsforstyrrelser.'],
+24:['Fosteret legger jevnt på seg, og stemmen din er blitt kjent.','Kynnere kan komme: magen blir hard en liten stund og slipper igjen.','Glukosebelastning tilbys ofte i uke 24–28 ved økt risiko for svangerskapsdiabetes.'],
+25:['Fosteret reagerer på lyd og berøring og kan gripe om navlestrengen.','Halsbrann er vanlig når livmoren presser mot magesekken.','Små måltider og å heve hodeenden av sengen kan lindre halsbrann.'],
+26:['Øynene begynner å åpne seg, og fosteret øver på pustebevegelser.','Søvnen kan bli urolig.','Planlegg permisjon og snakk med arbeidsgiveren din.'],
+27:['Hjernen er svært aktiv, og fosteret har mer faste søvnrytmer.','Siste uke i andre trimester. Leggkramper om natten er vanlig.','Strekk leggene og drikk nok for å forebygge kramper.'],
+28:['Fosteret kan blunke, og fettlaget gjør huden glattere.','Tredje trimester starter, og du kan bli tungpustet.','Bli kjent med babyens bevegelsesmønster, og kontakt fødeavdelingen hvis bevegelsene blir tydelig færre.'],
+29:['Muskler og lunger modnes, og sparkene blir kraftigere.','Hyppig vannlating kommer ofte tilbake.','Pakk gjerne fødebagen i god tid.'],
+30:['Fosteret kan reagere på lys og får mer fett, som hjelper med å holde varmen.','Trøtthet og søvnvansker er vanlig igjen.','Hvil midt på dagen hvis du har mulighet.'],
+31:['Alle sansene fungerer, og fosteret kan snu hodet fra side til side.','Kynnere kan bli hyppigere.','Rier skiller seg fra kynnere ved at de blir regelmessige, sterkere og tettere.'],
+32:['Neglene når fingertuppene, og mange ligger nå med hodet ned.','Pusten kan bli tyngre når livmoren presser oppover.','Søk om foreldrepenger hos NAV senest ca. 4 uker før permisjonen starter.'],
+33:['Hodeskallen er fortsatt myk, noe som gjør fødselen lettere.','Bekken- og ryggplager kan øke.','Ha telefonnummeret til fødeavdelingen lett tilgjengelig.'],
+34:['Lungene er nesten modne, og immunforsvaret styrkes.','Mange merker økt trykk ned mot bekkenet.','Skriv gjerne ned ønsker for fødselen som du kan vise jordmor.'],
+35:['Plassen blir trangere, så bevegelsene kjennes mer som vridninger enn spark.','Hyppig vannlating og trøtthet er vanlig.','Ordne bilstol hvis dere skal kjøre hjem fra sykehuset.'],
+36:['Fosteret legger på seg rundt 200 g i uken, og mange senker seg ned i bekkenet.','Pusten kan bli lettere når magen senker seg.','De tre siste ukene før termin er foreldrepermisjonen forbeholdt mor.'],
+37:['Fra 37+0 regnes babyen som fullbåren.','Slimproppen kan løsne, et tegn på at kroppen forbereder seg.','Kontakt fødeavdelingen ved vannavgang, blødning eller regelmessige rier.'],
+38:['Babyen øver på å puste, suge og svelge, og lanugohårene forsvinner gradvis.','Mange er slitne og utålmodige nå.','Hvil, spis godt og ha bagen klar.'],
+39:['Babyen er klar og vokser nå mest i fett.','Kynnere kan gå over i rier når som helst.','Rier som kommer jevnt og blir sterkere og tettere, betyr at fødselen nærmer seg.'],
+40:['Termin! Bare noen få prosent føder på selve termindagen.','Det er helt normalt å gå over termin.','Du får vanligvis en kontroll hos jordmor rundt termin.'],
+41:['Babyen er fortsatt godt ivaretatt og fortsetter å vokse litt.','Ventingen kan føles lang nå.','Rundt 41 uker tilbys en overtidskontroll, og igangsetting blir vurdert.'],
+42:['Babyen kan ha litt tørr hud og lange negler ved fødselen.','Fødselen settes som regel i gang senest nå.','Følg rådene fra fødeavdelingen.']};
+const PROG=[[0,11,'Første kontroll hos jordmor eller lege'],[11,14,'Tidlig ultralyd'],[17,19,'Rutineultralyd'],[24,24,'Kontroll'],[28,28,'Kontroll'],[32,32,'Kontroll'],[36,36,'Kontroll'],[38,38,'Kontroll'],[40,40,'Kontroll ved termin'],[41,41,'Overtidskontroll']];
+
+/* ---- frukt-illustrasjoner (200×200) ---- */
+const sh=(rx=46)=>`<ellipse cx="100" cy="174" rx="${rx}" ry="7" fill="#000" opacity=".13"/>`;
+const shine=(cx,cy,rx,ry,r=-30)=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${r} ${cx} ${cy})" fill="#fff" opacity=".38"/>`;
+const leaf=(x,y,r,c='#5fa83a',s=1)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0C10-13 30-13 42 0C30 13 10 13 0 0Z" fill="${c}"/><path d="M3 0H36" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/></g>`;
+const stem=(x,y,h=16,c='#7a5230')=>`<path d="M${x} ${y}q2 -${h/2} 5 -${h}" stroke="${c}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+const wavy=(cx,cy,r,a,n,fill)=>{ let d=''; for(let i=0;i<=72;i++){ const t=i/72*Math.PI*2, rr=r+a*Math.sin(n*t); d+=(i?'L':'M')+(cx+rr*Math.cos(t)).toFixed(1)+' '+(cy+rr*Math.sin(t)).toFixed(1); } return `<path d="${d}Z" fill="${fill}"/>`; };
+const mag=seed=>`<circle cx="92" cy="92" r="52" fill="#fff" fill-opacity=".55" stroke="#8b919b" stroke-width="9"/><path d="M130 130L164 164" stroke="#6c717a" stroke-width="15" stroke-linecap="round"/>${seed}${shine(76,74,16,8)}`;
+const F={
+ 4:()=>mag(`<circle cx="92" cy="92" r="5" fill="#34313f"/>`),
+ 5:()=>mag(`<ellipse cx="92" cy="92" rx="5.5" ry="9" fill="#f3e3bd" stroke="#c6ad7c" stroke-width="1.5"/>`),
+ 6:()=>`${sh(30)}<ellipse cx="100" cy="112" rx="36" ry="26" fill="#d9822f"/><ellipse cx="100" cy="108" rx="30" ry="19" fill="#ec9b47"/>${shine(88,100,10,5,-10)}`,
+ 7:()=>`${sh(44)}<circle cx="100" cy="112" r="52" fill="#4d5fc7"/><circle cx="112" cy="124" r="40" fill="#3c4bab" opacity=".45"/><path d="M100 64l5 9 10-2-6 8 6 8-10-2-5 9-5-9-10 2 6-8-6-8 10 2z" fill="#2a3482"/>${shine(80,94,16,9)}`,
+ 8:()=>{ let c=''; const rows=[[70,5],[90,6],[110,5],[128,4],[144,3],[158,2]]; rows.forEach(([y,n],ri)=>{ for(let i=0;i<n;i++){ const x=100+(i-(n-1)/2)*20; c+=`<circle cx="${x}" cy="${y}" r="12" fill="${ri%2?'#c92652':'#d93a62'}"/><circle cx="${x-4}" cy="${y-4}" r="3" fill="#fff" opacity=".45"/>`; } }); return `${sh(40)}${c}<path d="M100 54l7 6 10-1-6 7 4 9-9-4-6 8-6-8-9 4 4-9-6-7 10 1z" fill="#4f9a3a"/>`; },
+ 9:()=>`${sh(34)}${stem(100,62,16,'#6b7a3a')}<ellipse cx="100" cy="114" rx="40" ry="50" fill="#a7cf5f"/><ellipse cx="110" cy="126" rx="28" ry="36" fill="#8dbb48" opacity=".55"/><circle cx="100" cy="66" r="3" fill="#7d8f45"/>${shine(86,96,9,16,15)}`,
+ 10:()=>{ let s=''; for(let y=88;y<=148;y+=15) for(let x=70;x<=130;x+=15){ const off=((y/15)%2)*7; const xx=x+off; if(Math.abs(xx-100)<(160-y)*0.55) s+=`<ellipse cx="${xx}" cy="${y}" rx="2.4" ry="3.6" fill="#ffd56b"/>`; } return `${sh(40)}<path d="M100 164C58 142 46 102 58 82C70 62 130 62 142 82C154 102 142 142 100 164Z" fill="#e63946"/>${s}<path d="M100 60l10 10 16-4-8 12 14 6-16 4-4 14-12-10-12 10-4-14-16-4 14-6-8-12 16 4z" fill="#4f9a3a"/>${shine(78,92,12,7)}`; },
+ 11:()=>`${sh(38)}${stem(100,56,12,'#5b8f3a')}<path d="M100 54C110 74 142 94 142 124C142 152 122 168 100 168C78 168 58 152 58 124C58 94 90 74 100 54Z" fill="#7b3f8e"/><path d="M100 168C80 168 64 156 60 136C80 150 120 150 140 136C136 156 120 168 100 168Z" fill="#5f2d70"/>${shine(82,110,10,16,10)}`,
+ 12:()=>{ let d=''; [[80,96],[112,90],[128,118],[94,128],[72,116],[110,140]].forEach(([x,y])=>d+=`<circle cx="${x}" cy="${y}" r="2" fill="#9ad66a"/>`); return `${sh(52)}<circle cx="42" cy="112" r="7" fill="#5f9e36"/><circle cx="158" cy="112" r="7" fill="#5f9e36"/><ellipse cx="100" cy="112" rx="60" ry="48" fill="#72b640"/>${d}${shine(80,94,18,9)}`; },
+ 13:()=>`${sh(56)}<ellipse cx="38" cy="110" rx="9" ry="7" fill="#e9c22f"/><ellipse cx="162" cy="110" rx="9" ry="7" fill="#e9c22f"/><path d="M40 110C40 74 72 62 100 62C128 62 160 74 160 110C160 146 128 158 100 158C72 158 40 146 40 110Z" fill="#f6d33c"/>${shine(80,90,20,9)}`,
+ 14:()=>`${sh(46)}${stem(100,62,14)}${leaf(104,52,-25,'#5fa83a',.75)}<circle cx="100" cy="114" r="52" fill="#f4a23e"/><circle cx="114" cy="104" r="42" fill="#df4a3a" opacity=".7"/><path d="M100 64C88 92 88 136 100 166" stroke="#c0392b" stroke-width="3" fill="none" opacity=".5"/>${shine(78,96,14,8)}`,
+ 15:()=>`${sh(52)}${stem(100,76,22)}${leaf(106,58,-30,'#5fa83a',.85)}<path d="M100 78C80 56 44 66 44 106C44 142 70 168 92 162C97 160 103 160 108 162C130 168 156 142 156 106C156 66 120 56 100 78Z" fill="#e03e3e"/>${shine(70,100,12,20,15)}`,
+ 16:()=>`${sh(44)}<path d="M100 46C124 46 130 74 137 94C150 126 142 168 100 168C58 168 50 126 63 94C70 74 76 46 100 46Z" fill="#3f6a29"/><path d="M100 56C118 56 123 80 128 97C139 125 132 158 100 158C68 158 61 125 72 97C77 80 82 56 100 56Z" fill="#cde27e"/><circle cx="100" cy="126" r="23" fill="#8a5a2c"/><circle cx="93" cy="119" r="7" fill="#fff" opacity=".3"/>`,
+ 17:()=>`${sh(44)}${stem(100,52,16)}${leaf(105,42,-25,'#5fa83a',.75)}<path d="M100 52C113 52 115 72 119 84C141 102 151 128 141 150C131 170 69 170 59 150C49 128 59 102 81 84C85 72 87 52 100 52Z" fill="#c8d94a"/><path d="M141 150C131 170 69 170 59 150C80 160 120 160 141 150Z" fill="#a9bc32"/>${shine(80,110,10,20,10)}`,
+ 18:()=>`${sh(46)}<path d="M60 84C54 124 64 164 86 166C93 167 96 158 100 158C104 158 107 167 114 166C136 164 146 124 140 84C128 68 72 68 60 84Z" fill="#e2372c"/><path d="M100 76V158" stroke="#b82a22" stroke-width="3" opacity=".5"/><path d="M78 80C76 120 80 150 86 166M122 80C124 120 120 150 114 166" stroke="#b82a22" stroke-width="2.5" fill="none" opacity=".35"/><path d="M80 78C88 66 112 66 120 78C112 74 88 74 80 78Z" fill="#3e8a35"/><path d="M100 70V54" stroke="#3e8a35" stroke-width="7" stroke-linecap="round"/>${shine(78,104,9,22,8)}`,
+ 19:()=>`${sh(50)}<defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb443"/><stop offset=".45" stop-color="#f7c948"/><stop offset="1" stop-color="#f08a3e"/></linearGradient></defs><path d="M54 116C49 80 84 56 120 63C156 71 161 106 151 131C141 159 100 166 77 153C63 145 57 133 54 116Z" fill="url(#mg)"/>${shine(84,90,18,9)}`,
+ 20:()=>`${sh(58)}<path d="M38 66C58 142 142 162 170 120C172 115 167 111 162 114C130 136 78 120 54 63C51 56 37 58 38 66Z" fill="#f7d849"/><path d="M50 66C70 120 120 140 160 118" stroke="#d9b42e" stroke-width="3" fill="none"/><circle cx="44" cy="62" r="5" fill="#6b4a2b"/><circle cx="166" cy="116" r="4" fill="#6b4a2b"/>`,
+ 21:()=>`${sh(44)}<path d="M64 58C58 44 52 36 44 32M68 56C68 40 66 30 62 22M72 58C80 44 88 38 96 36" stroke="#4f9a3a" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M56 70C64 58 80 58 88 66L156 158C158 163 153 166 149 163Z" fill="#f28c28"/><path d="M80 86l10-4M96 106l10-4M112 126l9-4M128 144l7-3" stroke="#d26f12" stroke-width="3" stroke-linecap="round"/>${shine(78,80,6,14,-40)}`,
+ 22:()=>{ let sd=''; for(let i=0;i<14;i++){ const a=i*2.4, r=6+(i%4)*3; sd+=`<circle cx="${(100+r*Math.cos(a)).toFixed(1)}" cy="${(112+r*1.8*Math.sin(a)).toFixed(1)}" r="3.4" fill="#2b2b2b"/>`; } return `${sh(44)}<ellipse cx="100" cy="110" rx="48" ry="68" fill="#6aa84f"/><ellipse cx="100" cy="110" rx="40" ry="60" fill="#f7944b"/><ellipse cx="100" cy="112" rx="16" ry="32" fill="#e0703a"/>${sd}`; },
+ 23:()=>{ let seg=''; for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; seg+=`<path d="M100 112L${(100+52*Math.cos(a)).toFixed(1)} ${(112+52*Math.sin(a)).toFixed(1)}" stroke="#fbd3b4" stroke-width="3"/>`; } return `${sh(56)}<circle cx="100" cy="112" r="62" fill="#f6c39b"/><circle cx="100" cy="112" r="54" fill="#f2785a"/>${seg}<circle cx="100" cy="112" r="7" fill="#fbd3b4"/>${shine(74,88,14,7)}`; },
+ 24:()=>{ let k=''; for(let y=58;y<=162;y+=10) for(let x=78;x<=122;x+=9){ const dy=(y-110)/56, half=28*Math.sqrt(Math.max(0,1-dy*dy)); if(Math.abs(x-100)<half-3) k+=`<circle cx="${x+((y/10)%2)*4}" cy="${y}" r="4.3" fill="#f9d65a"/>`; } return `${sh(40)}<path d="M100 178C60 160 50 120 62 92C70 130 84 150 100 160Z" fill="#6bb24a"/><path d="M100 178C140 160 150 120 138 92C130 130 116 150 100 160Z" fill="#5a9e3c"/><ellipse cx="100" cy="110" rx="28" ry="58" fill="#efb92e"/>${k}`; },
+ 25:()=>{ let f=''; [[100,80,22],[76,94,20],[124,94,20],[88,116,21],[112,116,21],[64,118,16],[136,118,16],[100,100,20]].forEach(([x,y,r])=>f+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#f5edd6" stroke="#e1d4ad" stroke-width="2"/>`); return `${sh(56)}<path d="M40 130C50 100 80 120 100 150C120 120 150 100 160 130C150 160 120 172 100 172C80 172 50 160 40 130Z" fill="#5f9d47"/>${f}<path d="M60 140C75 150 90 158 100 172M140 140C125 150 110 158 100 172" stroke="#4a8236" stroke-width="3" fill="none"/>`; },
+ 26:()=>`${sh(56)}${wavy(100,112,62,5,9,'#79b443')}${wavy(100,112,48,5,8,'#97c955')}${wavy(100,112,34,4,7,'#b7dc76')}${wavy(100,112,20,3,6,'#d8eca6')}`,
+ 27:()=>{ let f=''; [[100,70,22,'#3f8f3f'],[76,82,20,'#4a9a45'],[124,82,20,'#358434'],[88,96,20,'#409040'],[114,98,20,'#4a9a45'],[64,100,16,'#358434'],[136,100,16,'#3f8f3f']].forEach(([x,y,r,c])=>f+=`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x-r/3}" cy="${y-r/3}" r="${r/4}" fill="#fff" opacity=".18"/>`); return `${sh(40)}<path d="M88 172L84 110H116L112 172Z" fill="#a8cc6a"/><path d="M100 120V170M92 120L96 150M108 120L104 150" stroke="#8db457" stroke-width="3"/>${f}`; },
+ 28:()=>`${sh(50)}<path d="M72 74C56 98 60 152 96 166C132 180 158 152 148 122C140 100 116 96 106 76C98 62 80 60 72 74Z" fill="#5c2c70"/><path d="M62 74C72 58 94 58 104 72C94 70 86 76 82 84C78 76 70 72 62 74Z" fill="#4f9a3a"/><path d="M82 66L76 48" stroke="#4f9a3a" stroke-width="6" stroke-linecap="round"/>${shine(80,110,10,26,-15)}`,
+ 29:()=>`${sh(46)}<path d="M100 54V44" stroke="#7a5230" stroke-width="7" stroke-linecap="round"/><path d="M88 54H112L115 98C141 108 151 132 141 154C131 174 69 174 59 154C49 132 59 108 85 98Z" fill="#e8b66b"/><ellipse cx="100" cy="138" rx="18" ry="14" fill="#d79b48" opacity=".5"/>${shine(92,80,5,18,0)}`,
+ 30:()=>`${sh(56)}${wavy(100,112,60,4,10,'#6fa64a')}<circle cx="100" cy="112" r="50" fill="#84b85c"/><path d="M100 168C100 130 100 90 100 64M100 140C80 120 66 110 56 96M100 140C120 120 134 110 144 96M100 110C88 98 80 88 76 76M100 110C112 98 120 88 124 76" stroke="#bfdc98" stroke-width="3" fill="none"/>`,
+ 31:()=>{ let fb=''; for(let i=0;i<34;i++){ const a=i*0.73, r=18+(i*13)%34; const x=100+r*Math.cos(a), y=112+r*Math.sin(a); fb+=`<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(5*Math.cos(a+1)).toFixed(1)} ${(5*Math.sin(a+1)).toFixed(1)}" stroke="#5a3a20" stroke-width="2" stroke-linecap="round"/>`; } return `${sh(52)}<circle cx="100" cy="112" r="56" fill="#7a5232"/>${fb}<circle cx="90" cy="74" r="5" fill="#3d2614"/><circle cx="110" cy="74" r="5" fill="#3d2614"/><circle cx="100" cy="88" r="5" fill="#3d2614"/>`; },
+ 32:()=>`${sh(60)}<g transform="rotate(-28 100 112)"><ellipse cx="100" cy="112" rx="72" ry="21" fill="#3f7e34"/><path d="M40 106H160M36 114H164M42 122H158" stroke="#7cb565" stroke-width="2.5" opacity=".7"/><rect x="166" y="106" width="14" height="12" rx="4" fill="#6b8f3a"/>${shine(80,104,24,4,0)}</g>`,
+ 33:()=>`${sh(44)}<defs><clipPath id="pc"><ellipse cx="100" cy="124" rx="42" ry="50"/></clipPath></defs><path d="M100 78L84 30L96 62L100 22L104 62L116 30Z M100 80L66 46L92 74Z M100 80L134 46L108 74Z" fill="#3e8a35"/><ellipse cx="100" cy="124" rx="42" ry="50" fill="#f2b632"/><g clip-path="url(#pc)" stroke="#c8871a" stroke-width="2.5">${Array.from({length:10},(_,i)=>`<path d="M${30+i*16} 60L${90+i*16} 190M${170-i*16} 60L${110-i*16} 190"/>`).join('')}</g>`,
+ 34:()=>`${sh(56)}<defs><clipPath id="cc"><circle cx="100" cy="112" r="58"/></clipPath></defs><circle cx="100" cy="112" r="58" fill="#e6c993"/><g clip-path="url(#cc)" stroke="#c4a46a" stroke-width="2" fill="none" opacity=".8">${Array.from({length:9},(_,i)=>`<path d="M${20+i*20} 40Q${50+i*20} 112 ${20+i*20} 184M${180-i*20} 40Q${150-i*20} 112 ${180-i*20} 184"/>`).join('')}</g>${shine(78,88,16,8)}`,
+ 35:()=>`${sh(56)}<circle cx="100" cy="112" r="58" fill="#d7eaa4"/><path d="M100 54C80 80 80 144 100 170M100 54C120 80 120 144 100 170M100 54C64 76 60 148 100 170M100 54C136 76 140 148 100 170" stroke="#c1d887" stroke-width="2.5" fill="none"/><circle cx="100" cy="54" r="4" fill="#9db66a"/>${shine(78,88,16,8)}`,
+ 36:()=>`${sh(40)}<path d="M100 172C76 172 62 120 70 60C80 90 90 130 100 172Z" fill="#6aa84f"/><path d="M100 172C124 172 138 120 130 60C120 90 110 130 100 172Z" fill="#5a9a42"/><path d="M100 172C86 172 80 110 100 36C120 110 114 172 100 172Z" fill="#8cc65a"/><path d="M100 168V50" stroke="#eef6dc" stroke-width="3"/>`,
+ 37:()=>`${sh(44)}<path d="M92 172L84 100M100 172V96M108 172L118 100" stroke="#c62e46" stroke-width="7" stroke-linecap="round"/><path d="M84 104C50 96 44 50 72 36C88 50 92 80 84 104Z" fill="#3e7d3a"/><path d="M118 104C152 96 158 50 130 36C114 50 110 80 118 104Z" fill="#4a8d43"/><path d="M100 100C80 80 82 40 100 24C118 40 120 80 100 100Z" fill="#357035"/><path d="M84 100L72 44M118 100L130 44M100 96V30" stroke="#c62e46" stroke-width="2" opacity=".7"/>`,
+ 38:()=>`${sh(30)}<path d="M100 110C90 80 70 50 52 26C78 44 94 70 100 96C106 70 122 44 148 26C130 50 110 80 100 110Z" fill="#4f8f3f"/><rect x="88" y="98" width="24" height="72" rx="10" fill="#f2eedd"/><rect x="88" y="98" width="24" height="26" rx="6" fill="#bfd99a"/><path d="M92 170l-4 8M100 170v9M108 170l4 8" stroke="#d9cfae" stroke-width="2.5" stroke-linecap="round"/>`,
+ 39:()=>`${sh(66)}<defs><clipPath id="wc"><ellipse cx="100" cy="112" rx="74" ry="54"/></clipPath></defs><ellipse cx="100" cy="112" rx="74" ry="54" fill="#4c9a43"/><g clip-path="url(#wc)" fill="none" stroke="#25602a" stroke-width="9">${[0,1,2,3,4,5,6].map(i=>`<path d="M${30+i*24} 50C${40+i*24} 80 ${24+i*24} 140 ${36+i*24} 170"/>`).join('')}</g>${shine(70,86,20,8)}`,
+ 40:()=>`${sh(66)}<path d="M100 66C100 56 104 46 112 42" stroke="#6b4a2b" stroke-width="8" fill="none" stroke-linecap="round"/><ellipse cx="54" cy="118" rx="28" ry="44" fill="#d9711c"/><ellipse cx="146" cy="118" rx="28" ry="44" fill="#d9711c"/><ellipse cx="74" cy="116" rx="34" ry="50" fill="#e67e22"/><ellipse cx="126" cy="116" rx="34" ry="50" fill="#e67e22"/><ellipse cx="100" cy="114" rx="30" ry="52" fill="#f28c28"/>${shine(92,86,6,16,0)}`
+};
+F[41]=F[40]; F[42]=F[40];
+const FCOL={4:'#e7e3ef',5:'#f2ead8',6:'#fbe5cf',7:'#dfe3fb',8:'#fbdde6',9:'#e6f3d4',10:'#fde0e2',11:'#ecdff2',12:'#e3f2d5',13:'#fdf3c9',14:'#fde3cf',15:'#fbdcdc',16:'#e4efcf',17:'#eef3cf',18:'#fbdcd8',19:'#fdeccc',20:'#fdf3c9',21:'#fde4cc',22:'#fde3cf',23:'#fde0d6',24:'#fbf0c7',25:'#eef0e2',26:'#e6f3d4',27:'#dcefd6',28:'#ebdff1',29:'#f9ead2',30:'#e2efd6',31:'#eee3d8',32:'#dcecd7',33:'#fbefcb',34:'#f6ecd8',35:'#ecf4d8',36:'#e2f1d6',37:'#e0eedb',38:'#e6f1d9',39:'#dcefd8',40:'#fde3cc',41:'#fde3cc',42:'#fde3cc'};
+FRUIT[41]='et gresskar'; FRUIT[42]='et gresskar'; WEIGHT[41]='3,6 kg'; WEIGHT[42]='3,7 kg';
+function fruitSVG(w){ const k=Math.max(4,Math.min(42,w)); return `<svg viewBox="0 0 200 200" class="fruit">${F[k]()}</svg>`; }
+
+let PW=null;
 function vPreg(PR){
-  const p=DB.preg, I=pregInfo(p), t=today(), d=DB.days[t]||{}, w=I.w;
-  const C=150,R=124,W=22,circ=2*Math.PI*R, frac=Math.min(1,Math.max(0,I.days/280));
-  const tick=f=>{ const a=f*2*Math.PI-Math.PI/2; return `<line x1="${C+(R-15)*Math.cos(a)}" y1="${C+(R-15)*Math.sin(a)}" x2="${C+(R+15)*Math.cos(a)}" y2="${C+(R+15)*Math.sin(a)}" stroke="var(--card)" stroke-width="3"/>`; };
-  const ring=`<svg viewBox="0 0 300 300"><circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--soft)" stroke-width="${W}"/>
-    <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--accent)" stroke-width="${W}" stroke-linecap="round" stroke-dasharray="${(frac*circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${C} ${C})"/>${tick(14/40)}${tick(28/40)}</svg>`;
-  const left=I.left, termTxt=left>0?`om ${dn(left)} (${Math.floor(left/7)} uker ${left%7} d)`:left===0?'i dag':`${dn(-left)} over termin`;
-  const size=w<4?'Det er helt i starten ennå.':`Babyen er omtrent som ${FRUIT[Math.min(40,w)]}${WEIGHT[Math.min(40,w)]?`, ca. ${WEIGHT[Math.min(40,w)]}`:''}.`;
-  return `<div class="card" style="padding:10px 12px 14px"><div class="ringbox">${ring}<div class="ringc"><div class="d"><b>I dag</b>, ${fmt(t)}</div>
-    <div class="m" style="font-size:40px">${w}+${I.d}</div><div class="p" style="color:var(--accent)">Svangerskapsuke ${w+1} · ${I.tri}. trimester</div></div></div>
-    <div class="legend"><span>Merkene viser overgang til 2. og 3. trimester</span></div></div>
-  <div class="card"><h2>Termin</h2><div style="font-size:21px;font-weight:800">${fmtY(I.due)}</div><div class="small muted" style="margin-top:2px">${termTxt} · ${p.due?'fra ultralyd':'beregnet fra siste mens'}</div></div>
-  <div class="card"><h2>Uke ${w+1}</h2><p style="margin:0;font-size:15px">${size}</p><p class="tiny muted" style="margin:8px 0 0">Størrelser er omtrentlige og varierer.</p></div>
-  <div class="card"><h2>I dag</h2>${summary(d)||'<span class="small muted">Ingenting logget i dag ennå.</span>'}
-    <button class="btn ghost" style="margin-top:12px" data-act="logtoday">Logg symptomer, vekt og mer</button></div>
-  <div class="card"><h2>Graviditetsnotat</h2><textarea id="h-pnote" placeholder="Tanker, spørsmål til jordmor, milepæler …">${esc(p.note||'')}</textarea></div>
+  const p=DB.preg, I=pregInfo(p), t=today(), d=DB.days[t]||{}, cw=Math.max(0,I.w);
+  if(PW==null) PW=Math.max(4,Math.min(42,cw));
+  const sw=PW, wk=WK[sw], isCur=sw===Math.max(4,Math.min(42,cw));
+  const left=I.left, termTxt=left>0?`om ${dn(left)}`:left===0?'i dag':`${dn(-left)} over termin`;
+  const tri=sw<14?1:sw<28?2:3;
+  // fremdrift
+  const pct=x=>Math.max(0,Math.min(100,x/42*100));
+  const prog=`<div class="pgbar"><i style="left:0;width:${pct(14)}%;background:color-mix(in srgb,var(--accent) 30%,var(--soft))"></i><i style="left:${pct(14)}%;width:${pct(28)-pct(14)}%;background:color-mix(in srgb,var(--accent) 50%,var(--soft))"></i><i style="left:${pct(28)}%;width:${100-pct(28)}%;background:color-mix(in srgb,var(--accent) 72%,var(--soft))"></i>
+    <b style="left:${pct(I.days/7)}%"></b>${isCur?'':`<u style="left:${pct(sw+.5)}%"></u>`}</div><div class="pgl"><span>1. trimester</span><span>2.</span><span>3.</span><span>Termin</span></div>`;
+  // ukevelger
+  let chips=''; for(let i=4;i<=42;i++) chips+=`<button class="wkc ${i===sw?'on':''} ${i===cw?'cur':''}" data-act="pw" data-v="${i}">${i}</button>`;
+  let h=`<div class="card hero" style="--fb:${FCOL[sw]}">
+    <div class="hero-top"><button class="arr" data-act="pwstep" data-v="-1" ${sw<=4?'disabled':''} aria-label="Forrige uke">‹</button>
+      <div class="fruitbox">${fruitSVG(sw)}</div>
+      <button class="arr" data-act="pwstep" data-v="1" ${sw>=42?'disabled':''} aria-label="Neste uke">›</button></div>
+    <div class="hero-t"><div class="wkbig">${sw} uker</div><div class="small muted">${sw}+0 til ${sw}+6 · svangerskapsuke ${sw+1} · ${tri}. trimester</div>
+      <div class="fr">Omtrent som ${FRUIT[sw]}</div>
+      <div class="sizes"><span>📏 ${LEN[sw]}</span>${WEIGHT[sw]?`<span>⚖️ ca. ${WEIGHT[sw]}</span>`:''}</div>
+      ${isCur?`<div class="here">Du er her: <b>${I.w}+${I.d}</b></div>`:`<button class="btn sm ghost" style="margin-top:10px" data-act="pwnow">Til denne uken (${I.w}+${I.d})</button>`}</div>
+  </div>
+  <div class="wkscroll" id="wks">${chips}</div>
+  <div class="card"><div class="row" style="align-items:baseline"><div><div class="k small muted" style="font-weight:600">Termin</div><div style="font-size:19px;font-weight:800">${fmtY(I.due)}</div></div><div style="text-align:right" class="small muted">${termTxt}<br>${p.due?'fra ultralyd':'fra siste mens'}</div></div>${prog}</div>
+  <div class="card"><h2>Babyen i uke ${sw}</h2><div class="wtxt"><span class="wi">👶</span><p>${wk[0]}</p></div>
+    <div class="wtxt"><span class="wi">🤰</span><p>${wk[1]}</p></div>
+    <div class="wtxt tip"><span class="wi">💡</span><p>${wk[2]}</p></div>
+    ${sw>=20?'':`<p class="tiny muted" style="margin:6px 0 0">Før uke 20 måles lengden fra isse til sete.</p>`}</div>`;
+  // symptomer i dag
+  h+=`<div class="card"><h2>Hvordan har du det i dag?</h2>
+    <div class="chips" style="--c:var(--accent)">${PREGS.map(v=>`<button class="chip ${(d.pg||[]).includes(v)?'on':''}" data-act="mtog" data-f="pg" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px;align-items:flex-end"><label class="f" style="margin:0"><span>Vekt i dag (kg)</span><input type="number" id="m-wt" step="0.1" inputmode="decimal" value="${esc(d.wt||'')}" placeholder="kg"></label>
+      <button class="btn sm ghost" style="flex:0 0 auto" data-act="logtoday">Full logg</button></div>
+    <div class="sublbl">Kontroll i dag</div><div class="chips" style="--c:var(--accent)">${APPT.map(v=>`<button class="chip ${(d.appt||[]).includes(v)?'on':''}" data-act="mtog" data-f="appt" data-v="${v}">${v}</button>`).join('')}</div></div>`;
+  h+=pregSymGrid(p,I)+pregWeight(p,I);
+  // kontrollprogram
+  h+=`<div class="card"><h2>Vanlig kontrollprogram</h2><div class="list">${PROG.map(([a,b,n])=>{ const done=I.w>b, now=I.w>=a&&I.w<=b; return `<div class="li"><span style="${done?'color:var(--muted)':''}">${done?'✓ ':now?'● ':''}${n}</span><b class="small" style="${now?'color:var(--accent)':done?'color:var(--muted)':''}">${a===0?'før uke 12':a===b?'uke '+a:'uke '+a+'–'+b}</b></div>`; }).join('')}</div>
+    <p class="tiny muted" style="margin:8px 0 0">Basert på det norske svangerskapsprogrammet. Jordmor eller lege kan legge opp et annet løp.</p></div>`;
+  h+=`<div class="card"><h2>Graviditetsnotat</h2><textarea id="h-pnote" placeholder="Tanker, spørsmål til jordmor, milepæler …">${esc(p.note||'')}</textarea></div>
   <div class="card"><div class="row"><button class="btn sm ghost" data-act="pregopen">Endre datoer</button><button class="btn sm ghost" data-act="pregendopen">Avslutt graviditet</button></div>
-    <p class="tiny muted" style="margin:10px 0 0">Mensspådommer er satt på pause. Termin fra ultralyd er mer presis enn termin fra siste mens.</p></div>`;
+    <p class="tiny muted" style="margin:10px 0 0">Mensspådommer er satt på pause. Informasjonen er generell, og hvert svangerskap er forskjellig. Kontakt jordmor eller lege hvis noe bekymrer deg.</p></div>`;
+  setTimeout(()=>{ const el=document.querySelector('#wks .wkc.on'); if(el) el.parentNode.scrollLeft=el.offsetLeft-el.parentNode.clientWidth/2+el.clientWidth/2; },0);
+  return h;
 }
+function pregSymGrid(p,I){
+  const lmpE=I.lmpE, end=p.end||today(), wkOf=k=>Math.floor(diff(k,lmpE)/7);
+  const cnt={}, per={}; range(p.lmp,end).forEach(k=>{ const w=wkOf(k); (DB.days[k]?.pg||[]).forEach(s=>{ cnt[s]=(cnt[s]||0)+1; const key=s+'|'+w; per[key]=(per[key]||0)+1; }); });
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
+  if(!top.length) return `<div class="card"><h2>Symptomer per uke</h2><p class="small muted" style="margin:0">Når du logger symptomer, ser du her hvilke uker de var mest plagsomme.</p></div>`;
+  const w1=Math.max(4,wkOf(p.lmp)), w2=Math.max(w1+5,Math.min(42,wkOf(end))), ws=[]; for(let w=Math.max(w1,w2-15);w<=w2;w++) ws.push(w);
+  const LW=104, cw=(340-LW)/ws.length, rh=20, H=top.length*rh+22;
+  let g=''; top.forEach((s,ri)=>{ g+=`<text x="0" y="${ri*rh+14}" font-size="10.5" fill="var(--ink)">${esc(s.length>16?s.slice(0,15)+'…':s)}</text>`;
+    ws.forEach((w,ci)=>{ const n=per[s+'|'+w]||0; g+=`<rect x="${LW+ci*cw+1}" y="${ri*rh+2}" width="${cw-2}" height="${rh-4}" rx="3" fill="${n?'var(--accent)':'var(--soft)'}" opacity="${n?(.25+Math.min(7,n)/7*.75).toFixed(2):1}"/>`; }); });
+  ws.forEach((w,ci)=>{ if(ci%2===0||ws.length<10) g+=`<text x="${LW+ci*cw+cw/2}" y="${top.length*rh+14}" font-size="9" text-anchor="middle" fill="var(--muted)">${w}</text>`; });
+  return `<div class="card"><h2>Symptomer per uke</h2><svg class="chart" viewBox="0 0 340 ${H}">${g}</svg><p class="tiny muted" style="margin:6px 0 0">Mørkere rute = flere dager med symptomet den uken. Tallene nederst er svangerskapsuker (fullførte).</p></div>`;
+}
+function pregWeight(p,I){
+  const end=p.end||today(), pts=range(p.lmp,end).map(k=>({x:diff(k,I.lmpE)/7,v:parseFloat(String(DB.days[k]?.wt||'').replace(',','.'))})).filter(o=>o.v>20&&o.v<300);
+  if(pts.length<2) return '';
+  const W=340,H=160,ML=34,MR=10,MT=12,MB=22,PW_=W-ML-MR,PH=H-MT-MB;
+  const x0=Math.floor(pts[0].x), x1=Math.max(x0+4,Math.ceil(pts[pts.length-1].x));
+  let lo=Math.floor(Math.min(...pts.map(o=>o.v))-1), hi=Math.ceil(Math.max(...pts.map(o=>o.v))+1);
+  const X=x=>ML+(x-x0)/(x1-x0)*PW_, Y=v=>MT+PH-(v-lo)/(hi-lo)*PH, step=hi-lo>12?4:2;
+  let g=''; for(let v=lo;v<=hi;v+=step) g+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${ML-4}" y="${Y(v)+3}" font-size="9" text-anchor="end" fill="var(--muted)">${v}</text>`;
+  for(let x=Math.ceil(x0/4)*4;x<=x1;x+=4) g+=`<text x="${X(x)}" y="${H-6}" font-size="9" text-anchor="middle" fill="var(--muted)">uke ${x}</text>`;
+  g+=`<polyline points="${pts.map(o=>`${X(o.x).toFixed(1)},${Y(o.v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>`+pts.map(o=>`<circle cx="${X(o.x).toFixed(1)}" cy="${Y(o.v).toFixed(1)}" r="3" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/>`).join('');
+  const dv=pts[pts.length-1].v-pts[0].v;
+  return `<div class="card"><h2>Vekt</h2><svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg><p class="small" style="margin:6px 0 0">${dv>=0?'+':''}${dv.toFixed(1).replace('.',',')} kg siden første måling</p></div>`;
+}
+
 function summary(d){
   if(!d) return '';
   const tags=[];
@@ -683,7 +863,7 @@ function drawSheet(){
       <div class="sublbl">Styrke: <b id="pbi" style="color:var(--pain)">${PB.i}/10</b></div><input type="range" min="1" max="10" step="1" value="${PB.i}" id="pb-i">
       <div class="sublbl">Varighet</div><div class="chips" style="--c:var(--pain)">${DUR.map(v=>`<button class="chip ${PB.dur===v?'on':''}" data-act="pbset" data-f="dur" data-v="${v}">${v}</button>`).join('')}</div>
       <div class="sublbl">Hva hjalp?</div>${pbChips('rel',REL)}
-      <input type="text" id="pb-med" placeholder="Medisin og dose (valgfritt)" value="${esc(PB.med||'')}" style="margin-top:10px;width:100%;border:1px solid var(--line);background:var(--field);color:var(--ink);font:400 15px inherit;padding:11px 12px;border-radius:12px">
+      <input type="text" id="pb-med" placeholder="Medisin og dose (valgfritt)" value="${esc(PB.med||'')}" style="margin-top:10px;width:100%;border:1px solid var(--line);background:var(--field);color:var(--ink);font-family:inherit;font-size:15px;padding:11px 12px;border-radius:12px">
       <div class="row" style="margin-top:12px"><button class="btn sm ghost" data-act="pbcancel">Avbryt</button><button class="btn sm" style="background:var(--pain)" data-act="pbsave">${PBi>=0?'Oppdater':'Lagre smerte'}</button></div>
     </div>`;
   } else h+=`<button class="btn sm ghost" style="width:100%" data-act="pbnew">+ Legg til smerte</button>`;
@@ -731,13 +911,17 @@ document.addEventListener('click',e=>{
     case 'pbcancel': PB=null; PBi=-1; drawSheet(); break;
     case 'pbsave': { if(!PB.loc.length&&!PB.q.length) return toast('Velg hvor eller hvordan det gjør vondt'); const d=day(SK); d.pain=d.pain||[]; if(PBi>=0) d.pain[PBi]=PB; else d.pain.push(PB); PB=null; PBi=-1; save(); drawSheet(); break; }
     case 'pbdel': { e.stopPropagation(); const d=day(SK); d.pain.splice(+el.dataset.i,1); if(PBi===+el.dataset.i){PB=null;PBi=-1;} clean(SK); save(); drawSheet(); break; }
+    case 'pw': PW=+v; render(); { const hr=document.querySelector('.hero'); if(hr&&hr.getBoundingClientRect().top<0) hr.scrollIntoView({behavior:'smooth'}); } break;
+    case 'pwstep': PW=Math.max(4,Math.min(42,PW+ +v)); render(); break;
+    case 'pwnow': PW=null; render(); break;
+    case 'mtog': { const k=today(), d=day(k), arr=d[f]||(d[f]=[]), i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); clean(k); save(); el.classList.toggle('on'); break; }
     case 'pregopen': openPreg(); break;
     case 'pregendopen': openPregEnd(); break;
     case 'pregsave': { const l=$('#pg-lmp').value, du=$('#pg-due').value, t=today(); if(!l) return toast('Velg første dag i siste mens'); if(diff(l,t)>0) return toast('Datoen kan ikke være i fremtiden');
       if(du&&diff(du,l)<140) return toast('Termindatoen ser feil ut'); const S=stats(); const note=DB.preg?.note||'';
       DB.preg={lmp:l,due:du||'',dueCalc:addD(l,280+(S.avgC-28)),note};
       const c=S.cs.find(x=>Math.abs(diff(x.start,l))<=3); if(c) DB.meta[c.start]={excluded:true,reason:'Graviditet'};
-      save(); closeSheet(); go('home'); toast('Graviditetsmodus er på'); break; }
+      PW=null; save(); closeSheet(); go('home'); toast('Graviditetsmodus er på'); break; }
     case 'peo': PEO=PEO===v?'':v; document.querySelectorAll('#pe-o .chip').forEach(x=>x.classList.toggle('on',x.dataset.v===PEO)); break;
     case 'pregend': { const dt=$('#pe-d').value||today(); if(diff(dt,DB.preg.lmp)<0) return toast('Datoen er før graviditeten startet'); const n=$('#pe-n').value.trim();
       DB.pregHist.push({...DB.preg,end:dt,outcome:PEO,note:[DB.preg.note,n].filter(Boolean).join('\n')}); DB.preg=null; save(); closeSheet(); go('home'); break; }
@@ -755,6 +939,7 @@ document.addEventListener('input',e=>{
   else if(id==='c-note'&&SK){ const c=cycleOf(SK,cycles()); if(c) cnoteSet(c.start,e.target.value); }
   else if(id==='h-cnote'){ const S=stats(); if(S.last) cnoteSet(S.last.start,e.target.value); }
   else if((id==='p-note'||id==='h-pnote')&&DB.preg){ DB.preg.note=e.target.value; save(); }
+  else if(id==='m-wt'){ const k=today(), d=day(k); d.wt=e.target.value; clean(k); save(); }
   else if(id==='d-wt'&&SK){ const d=day(SK); d.wt=e.target.value; clean(SK); save(); }
   else if((id==='d-temp'||id==='d-note')&&SK){ const d=day(SK); d[id==='d-temp'?'temp':'note']=e.target.value; clean(SK); save(); }
   else if(id==='s-c'||id==='s-p'||id==='s-l'){ const n=+e.target.value; if(!n) return; const key={'s-c':'cycleLen','s-p':'periodLen','s-l':'luteal'}[id]; const lim={cycleLen:[15,60],periodLen:[1,12],luteal:[9,18]}[key]; DB.settings[key]=Math.max(lim[0],Math.min(lim[1],n)); save(); }
