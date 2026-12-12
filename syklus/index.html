@@ -231,7 +231,7 @@ input[type=time]{width:100%;appearance:none;border:1px solid var(--line);backgro
 /* ================= Data ================= */
 const LS='syklus_v1';
 const blank=()=>({v:1,settings:{cycleLen:28,periodLen:5,luteal:14,theme:''},days:{},meta:{},cnotes:{},preg:null,pregHist:[],kicks:[],kickS:null});
-function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; d.cnotes=d.cnotes||{}; d.pregHist=d.pregHist||[]; d.preg=d.preg||null; d.kicks=d.kicks||[]; d.kickS=d.kickS||null; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
+function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; d.cnotes=d.cnotes||{}; d.pregHist=d.pregHist||[]; d.preg=d.preg||null; d.kicks=d.kicks||[]; Object.values(d.days).forEach(x=>{ if(x&&x.sexx&&x.sexx.includes('Orgasme')){ x.sexx=x.sexx.filter(v=>v!=='Orgasme'); if(!x.org) x.org='God'; } }); d.kickS=d.kickS||null; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
 let DB=load();
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(DB)); }catch(e){ toast('Kunne ikke lagre på enheten'); } }
 
@@ -243,7 +243,7 @@ const REL=['Smertestillende','Varme','Hvile','Bevegelse','Ingenting hjalp'];
 const PMS=['Oppblåst','Ømme bryster','Hodepine','Kviser','Søtsug','Økt matlyst','Tretthet','Kvalme','Diaré','Forstoppelse','Vannansamling','Svimmelhet','Hetetokter','Søvnvansker','Konsentrasjonsvansker'];
 const MOOD=['Glad','Rolig','Energisk','Irritabel','Humørsvingninger','Nedstemt','Gråtkjær','Engstelig','Stresset','Lav selvfølelse','Økt sexlyst','Lav sexlyst'];
 const ENERGY=['Lav','Normal','Høy'], SLEEP=['Dårlig','OK','God'];
-const SEX=['Beskyttet','Ubeskyttet'], SEXX=['Smertefullt','Blødning etter','Orgasme'];
+const SEX=['Beskyttet','Ubeskyttet'], SEXX=['Smertefullt','Blødning etter'], ORG=['Ingen','Svak','God','Sterk','Flere'];
 const DIS=['Tørr','Klebrig','Kremaktig','Eggehvite','Vannaktig','Uvanlig'];
 const FAC=['Stress','Syk','Reise','Alkohol','Trening','Dårlig søvn','P-pille tatt','Medisin','Graviditetstest neg.','Graviditetstest pos.'];
 const LH=['Negativ','Svak','Positiv'];
@@ -751,7 +751,7 @@ function summary(d){
   const tags=[];
   if(d.flow) tags.push(`<span class="tag" style="background:var(--per-soft)">🩸 ${FLOW[d.flow]}</span>`);
   (d.pain||[]).forEach(p=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--pain) 16%,transparent)">⚡ ${esc([...(p.q||[])].slice(0,2).join(', ')||'Smerte')}${p.loc?.length?' · '+esc(p.loc.slice(0,2).join(', ')):''} · ${p.i}/10</span>`));
-  if(d.sex) tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--sex) 16%,transparent)">❤ ${esc(d.sex)}</span>`);
+  if(d.sex) tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--sex) 16%,transparent)">❤ ${esc(d.sex)}${d.org?' · Orgasme: '+esc(d.org):''}</span>`);
   (d.pms||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--pms) 16%,transparent)">${esc(x)}</span>`));
   (d.mood||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--mood) 16%,transparent)">${esc(x)}</span>`));
   (d.fac||[]).forEach(x=>tags.push(`<span class="tag">${esc(x)}</span>`));
@@ -882,7 +882,10 @@ function vAna(){
   h+=`<div class="card"><h2>PMS og kropp</h2>${bars(cnt('pms'),'var(--pms)')}</div>`;
   h+=`<div class="card"><h2>Humør</h2>${bars(cnt('mood'),'var(--mood)')}</div>`;
   const sexN=keys.filter(k=>DB.days[k].sex).length, sexCur=range(PR.ls,t).filter(k=>DB.days[k]?.sex).length;
-  h+=`<div class="card"><h2>Samleie</h2><div class="list"><div class="li"><span>Denne syklusen</span><b>${sexCur}</b></div><div class="li"><span>Siste ${cs.length>=4?'4':cs.length} sykluser</span><b>${sexN}</b></div></div></div>`;
+  h+=`<div class="card"><h2>Samleie</h2><div class="list"><div class="li"><span>Denne syklusen</span><b>${sexCur}</b></div><div class="li"><span>Siste ${cs.length>=4?'4':cs.length} sykluser</span><b>${sexN}</b></div></div>
+    ${(()=>{ const o=keys.filter(k=>DB.days[k].sex&&DB.days[k].org); if(!o.length) return ''; const c={}; o.forEach(k=>c[DB.days[k].org]=(c[DB.days[k].org]||0)+1);
+      const yes=o.filter(k=>DB.days[k].org!=='Ingen').length, mx=Math.max(...Object.values(c));
+      return `<div class="sublbl">Orgasme</div><p class="small" style="margin:0 0 6px">Orgasme ved <b>${yes} av ${o.length}</b> registrerte ganger</p>${ORG.filter(l=>c[l]).map(l=>`<div class="bar"><span class="n">${l}</span><span class="tr"><i style="width:${c[l]/mx*100}%;background:var(--sex)"></i></span><span class="c">${c[l]}</span></div>`).join('')}`; })()}</div>`;
   // alle notater
   const notes=[];
   Object.keys(DB.days).forEach(k=>{ if(DB.days[k].note) notes.push({k,lbl:fmtY(k),txt:DB.days[k].note}); });
@@ -975,7 +978,7 @@ function drawSheet(){
   h+=`<div class="sec"><h4><i style="background:var(--pms)"></i>PMS og kropp</h4>${chipSet('pms',PMS,'var(--pms)')}</div>`;
   h+=`<div class="sec"><h4><i style="background:var(--mood)"></i>Humør</h4>${chipSet('mood',MOOD,'var(--mood)')}
     <div class="sublbl">Energi</div>${chipSet('energy',ENERGY,'var(--mood)',false)}<div class="sublbl">Søvn</div>${chipSet('sleep',SLEEP,'var(--mood)',false)}</div>`;
-  h+=`<div class="sec"><h4><i style="background:var(--sex)"></i>Samleie</h4>${chipSet('sex',SEX,'var(--sex)',false)}${d.sex?`<div class="sublbl">Detaljer</div>${chipSet('sexx',SEXX,'var(--sex)')}`:''}</div>`;
+  h+=`<div class="sec"><h4><i style="background:var(--sex)"></i>Samleie</h4>${chipSet('sex',SEX,'var(--sex)',false)}${d.sex?`<div class="sublbl">Orgasme</div><div class="seg" style="--c:var(--sex)">${ORG.map(o=>`<button class="${d.org===o?'on':''}" data-act="set" data-f="org" data-v="${o}">${o}</button>`).join('')}</div><div class="sublbl">Detaljer</div>${chipSet('sexx',SEXX,'var(--sex)')}`:''}</div>`;
   h+=`<div class="sec"><h4><i style="background:var(--fert)"></i>Eggløsningstegn</h4>
     <div class="sublbl" style="margin-top:0">Eggløsningstest (LH)</div>${chipSet('lh',LH,'var(--fert)',false)}
     <div class="sublbl">Utflod</div>${chipSet('dis',DIS,'var(--fert)',false)}
@@ -1006,8 +1009,8 @@ document.addEventListener('click',e=>{
     case 'unexcl': delete DB.meta[el.dataset.k]; save(); render(); break;
     case 'flow': { const d=day(SK); d.flow=(d.flow===+v&&+v!==0)?0:+v; clean(SK); save(); drawSheet(); break; }
     case 'fillp': { const n=Math.max(1,Math.min(12,+$('#fp-n').value||5)); fillPeriod(SK,n); drawSheet(); toast(`${dn(n)} markert`); break; }
-    case 'tog': { const d=day(SK), arr=d[f]||(d[f]=[]), i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); if(f==='sex'&&!d.sex) delete d.sexx; clean(SK); save(); drawSheet(); break; }
-    case 'set': { const d=day(SK); d[f]=d[f]===v?'':v; if(f==='sex'&&!d.sex) delete d.sexx; clean(SK); save(); drawSheet(); break; }
+    case 'tog': { const d=day(SK), arr=d[f]||(d[f]=[]), i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); if(f==='sex'&&!d.sex){ delete d.sexx; delete d.org; } clean(SK); save(); drawSheet(); break; }
+    case 'set': { const d=day(SK); d[f]=d[f]===v?'':v; if(f==='sex'&&!d.sex){ delete d.sexx; delete d.org; } clean(SK); save(); drawSheet(); break; }
     case 'pbnew': PB={loc:[],q:[],i:5,dur:'',rel:[],med:''}; PBi=-1; drawSheet(); break;
     case 'pbedit': { if(e.target.closest('.del')) return; const p=(DB.days[SK]?.pain||[])[+el.dataset.i]; if(!p) return; PB=JSON.parse(JSON.stringify(p)); PBi=+el.dataset.i; drawSheet(); break; }
     case 'pbtog': { const arr=PB[f]||(PB[f]=[]), i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); drawSheet(); break; }
