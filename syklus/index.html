@@ -108,6 +108,7 @@ nav.tabs .plus svg{width:26px;height:26px}
 .back.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-height:92vh;background:var(--bg);border-radius:22px 22px 0 0;
   transform:translateY(102%);transition:transform .22s ease;display:flex;flex-direction:column;max-width:600px;margin:0 auto}
+.sheet:not(.on){visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
 .sheet.on{transform:none}
 .sh-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .sh-h h3{margin:0;font-size:18px} .sh-h .sub{font-size:12.5px}
@@ -147,6 +148,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 svg.chart{width:100%;height:auto;display:block}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:.2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.cd.due{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--card))}
+.cd.due::after{content:"T";position:absolute;bottom:3px;font-size:9px;font-weight:800;color:var(--accent)}
 .hidden{display:none!important}
 </style>
 </head>
@@ -171,8 +174,8 @@ svg.chart{width:100%;height:auto;display:block}
 <script>
 /* ================= Data ================= */
 const LS='syklus_v1';
-const blank=()=>({v:1,settings:{cycleLen:28,periodLen:5,luteal:14,theme:''},days:{},meta:{}});
-function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
+const blank=()=>({v:1,settings:{cycleLen:28,periodLen:5,luteal:14,theme:''},days:{},meta:{},cnotes:{},preg:null,pregHist:[]});
+function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; d.cnotes=d.cnotes||{}; d.pregHist=d.pregHist||[]; d.preg=d.preg||null; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
 let DB=load();
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(DB)); }catch(e){ toast('Kunne ikke lagre på enheten'); } }
 
@@ -188,6 +191,11 @@ const SEX=['Beskyttet','Ubeskyttet'], SEXX=['Smertefullt','Blødning etter','Org
 const DIS=['Tørr','Klebrig','Kremaktig','Eggehvite','Vannaktig','Uvanlig'];
 const FAC=['Stress','Syk','Reise','Alkohol','Trening','Dårlig søvn','P-pille tatt','Medisin','Graviditetstest neg.','Graviditetstest pos.'];
 const LH=['Negativ','Svak','Positiv'];
+const PREGS=['Kvalme','Oppkast','Halsbrann','Trøtthet','Ryggsmerter','Bekkensmerter','Leggkramper','Hovne ben','Kynnere','Kjente spark','Hyppig vannlating','Tett nese','Søvnvansker','Matlyst/aversjoner'];
+const APPT=['Jordmor','Lege','Ultralyd','Blodprøve'];
+const OUTC=['Fødsel','Spontanabort','Avbrutt','Annet'];
+const FRUIT={4:'et valmuefrø',5:'et sesamfrø',6:'en linse',7:'et blåbær',8:'et bringebær',9:'en drue',10:'et jordbær',11:'en fiken',12:'en lime',13:'en sitron',14:'en nektarin',15:'et eple',16:'en avokado',17:'en pære',18:'en paprika',19:'en mango',20:'en banan',21:'en gulrot',22:'en papaya',23:'en grapefrukt',24:'en maiskolbe',25:'en blomkål',26:'et salathode',27:'en brokkoli',28:'en aubergine',29:'et butternutgresskar',30:'et kålhode',31:'en kokosnøtt',32:'en squash',33:'en ananas',34:'en cantaloupmelon',35:'en honningmelon',36:'et romanosalathode',37:'en bunt mangold',38:'en purre',39:'en liten vannmelon',40:'et lite gresskar'};
+const WEIGHT={12:'14 g',13:'23 g',14:'43 g',15:'70 g',16:'100 g',17:'140 g',18:'190 g',19:'240 g',20:'300 g',21:'360 g',22:'430 g',23:'500 g',24:'600 g',25:'660 g',26:'760 g',27:'875 g',28:'1 kg',29:'1,2 kg',30:'1,3 kg',31:'1,5 kg',32:'1,7 kg',33:'1,9 kg',34:'2,1 kg',35:'2,4 kg',36:'2,6 kg',37:'2,9 kg',38:'3,1 kg',39:'3,3 kg',40:'3,5 kg'};
 const REASONS=['Stress','Sykdom','Reise','Prevensjon','Amming','Annet'];
 
 /* ================= Dato ================= */
@@ -234,6 +242,14 @@ function stats(){
   const lens=used.map(c=>c.len);
   return {cs,done,used,avgC,avgP,nP:ps.length,min:lens.length?Math.min(...lens):null,max:lens.length?Math.max(...lens):null,last:cs[cs.length-1]||null};
 }
+function pregInfo(p,at){ const due=p.due||p.dueCalc||addD(p.lmp,280), lmpE=addD(due,-280), days=diff(at||p.end||today(),lmpE);
+  const w=Math.floor(days/7), d=((days%7)+7)%7; return {due,lmpE,days,w,d,tri:w<14?1:w<28?2:3,left:diff(due,today())}; }
+function allPregs(){ return [...(DB.pregHist||[]),...(DB.preg?[DB.preg]:[])]; }
+function pregAt(k){ for(const p of allPregs()){ if(diff(k,p.lmp)>=0&&(!p.end||diff(k,p.end)<=0)) return {p,...pregInfo(p,k)}; } return null; }
+function lastPregEnd(){ let e=null; (DB.pregHist||[]).forEach(p=>{ if(p.end&&(!e||diff(p.end,e)>0)) e=p.end; }); return e; }
+function pregFor(c){ return allPregs().find(p=>Math.abs(diff(p.lmp,c.start))<=3)||null; }
+function cnoteGet(st){ if(!st) return ''; if(DB.cnotes[st]!=null) return DB.cnotes[st]; for(const k in DB.cnotes) if(Math.abs(diff(k,st))<=4) return DB.cnotes[k]; return ''; }
+function cnoteSet(st,v){ for(const k in DB.cnotes) if(k!==st&&Math.abs(diff(k,st))<=4) delete DB.cnotes[k]; if(v.trim()) DB.cnotes[st]=v; else delete DB.cnotes[st]; save(); }
 function ovSigns(start,end,after){
   const keys=range(start,end), D=k=>DB.days[k]||{}, post=k=>!after||diff(k,after)>0;
   const temps=keys.map(k=>({k,t:parseFloat(String(D(k).temp||'').replace(',','.'))})).filter(x=>x.t>34&&x.t<42);
@@ -252,9 +268,12 @@ function lutealLen(cs){
   const u=v.slice(-6); return u.length>=2?{L:Math.round(mean(u)),n:u.length}:{L:DB.settings.luteal,n:0};
 }
 function predict(){
-  const S=stats(), t=today();
+  const S=stats(), t=today(), LP=lutealLen(S.cs), noSig={temps:[],side:[]};
+  if(DB.preg&&DB.preg.lmp) return {S,L:LP.L,LP,preg:true,none:!S.last,ls:S.last?.start,cd:S.last?diff(t,S.last.start)+1:0,late:0,src:'none',sig:noSig};
   if(!S.last) return {S,none:true};
-  const LP=lutealLen(S.cs), L=LP.L, ls=S.last.start, cd=diff(t,ls)+1, sig=ovSigns(ls,t,S.last.end);
+  const pe=lastPregEnd();
+  if(pe&&diff(pe,S.last.start)>0) return {S,L:LP.L,LP,post:true,pe,ls:S.last.start,cd:diff(t,S.last.start)+1,late:0,src:'none',sig:noSig};
+  const L=LP.L, ls=S.last.start, cd=diff(t,ls)+1, sig=ovSigns(ls,t,S.last.end);
   let ov,src;
   if(sig.bbt){ ov=sig.bbt.ov; src='temp'; }
   else if(sig.lh){ ov=addD(sig.lh,1); src='lh'; }
@@ -268,7 +287,7 @@ function predict(){
   return {S,L,LP,ls,cd,next,late,ov,src,sig,fert,fut,inPer,meta:DB.meta[ls]||{}};
 }
 function phase(PR){
-  if(PR.none) return '';
+  if(PR.none||PR.preg||PR.post) return '';
   const t=today();
   if((DB.days[t]?.flow||0)>=2||PR.inPer) return 'Mens';
   if(PR.late>0) return 'Forsinket';
@@ -282,9 +301,11 @@ function phase(PR){
 function buildMarks(){
   const PR=predict(), m={}, t=today();
   const set=(k,c)=>{(m[k]=m[k]||new Set()).add(c);};
+  if(DB.preg) set(pregInfo(DB.preg).due,'due');
   if(PR.none) return {m,PR};
   const S=PR.S, L=PR.L;
-  S.cs.forEach(c=>{ if(c.next){ const {ov}=cycleOv(c,L); range(addD(ov,-5),addD(ov,1)).forEach(k=>set(k,'fert')); set(ov,'ov'); } });
+  S.cs.forEach(c=>{ if(c.next&&c.len<=90){ const {ov}=cycleOv(c,L); range(addD(ov,-5),addD(ov,1)).forEach(k=>set(k,'fert')); set(ov,'ov'); } });
+  if(PR.preg||PR.post) return {m,PR};
   if(PR.late<=0){ range(PR.fert[0],PR.fert[1]).forEach(k=>set(k,'fert')); set(PR.ov,'ov'); }
   const last=S.last;
   if(diff(t,last.end)<=1){ for(let i=0;i<S.avgP;i++){ const k=addD(last.start,i); if(diff(k,t)>0) set(k,'pred'); } }
@@ -362,6 +383,7 @@ function ovCard(PR){
 }
 function vHome(){
   const PR=predict(), t=today();
+  if(DB.preg) return vPreg(PR);
   if(PR.none) return `
     <div class="card" style="text-align:center;padding:26px 18px">
       <div style="font-size:44px;line-height:1">🌸</div>
@@ -371,6 +393,7 @@ function vHome(){
       <button class="btn" data-act="onboard">Lagre</button>
     </div>
     <div class="card"><p class="small muted" style="margin:0">Alt du logger lagres bare på denne enheten. Ta gjerne backup under «Mer».</p></div>`;
+  if(PR.post) return vPost(PR);
   const S=PR.S, ph=phase(PR), d=DB.days[t]||{};
   let main;
   if(ph==='Mens') main=`Mensdag ${PR.cd}`;
@@ -388,8 +411,9 @@ function vHome(){
     h+= m.excluded
       ? `<div class="alert ok">Forsinkelsen er markert som <b>${esc(m.reason||'unntak')}</b>. Denne syklusen tas ikke med i snittet, så neste spådommer forskyves ikke. <a href="#" data-act="unexcl" data-k="${PR.ls}" style="color:inherit">Angre</a></div>`
       : `<div class="card"><h2>Er det en grunn til forsinkelsen?</h2><p class="small muted" style="margin:-4px 0 10px">Velg en årsak, så holdes denne syklusen utenfor snittet og spådommene ikke forlenges.</p>
-         <div class="chips">${REASONS.map(r=>`<button class="chip" data-act="excl" data-k="${PR.ls}" data-v="${r}">${r}</button>`).join('')}</div></div>`;
+         <div class="chips">${REASONS.map(r=>`<button class="chip" data-act="excl" data-k="${PR.ls}" data-v="${r}">${r}</button>`).join('')}</div><button class="btn sm ghost" style="margin-top:12px" data-act="pregopen">Jeg er gravid →</button></div>`;
   }
+  if(range(PR.ls,t).some(k=>(DB.days[k]?.fac||[]).includes('Graviditetstest pos.'))) h+=`<div class="card"><h2>Positiv graviditetstest</h2><p class="small muted" style="margin:-4px 0 12px">Vil du slå på graviditetsmodus? Da settes mensspådommene på pause og du får svangerskapsuke og termin.</p><button class="btn" data-act="pregopen">Start graviditetsmodus</button></div>`;
   // hurtiglogg
   const fl=d.flow||0;
   h+=`<div class="card"><h2>I dag</h2>
@@ -407,7 +431,36 @@ function vHome(){
     <div class="li"><span>Syklus / mens (snitt)</span><b>${S.avgC} / ${dn(S.avgP)}</b></div>
     <div class="li"><span>Lutealfase</span><b>${dn(PR.L)} <span class="muted small">(${PR.LP.n?'din':'standard'})</span></b></div>
   </div><p class="tiny muted" style="margin:10px 0 0">${PR.src==='temp'||PR.src==='lh'?'Neste mens er regnet fra eggløsningen + lutealfasen. ':''}Anslag basert på dine registreringer${S.used.length?` (${S.used.length} sykluser)`:' og standardverdier'}. Ikke egnet som prevensjon.</p></div>`;
+  h+=`<div class="card"><h2>Notat for denne syklusen</h2><textarea id="h-cnote" placeholder="F.eks. ny prevensjon, mye stress, reise, sykdom …">${esc(cnoteGet(PR.ls))}</textarea><p class="tiny muted" style="margin:6px 0 0">Gjelder hele syklusen fra ${fmt(PR.ls)}. Notater for enkeltdager legger du inn i dagsloggen.</p></div>`;
   return h;
+}
+function vPost(PR){
+  const t=today(), d=DB.days[t]||{};
+  return `<div class="card" style="text-align:center;padding:24px 18px"><div style="font-size:40px;line-height:1">🌱</div>
+    <h2 style="margin:10px 0 6px;font-size:18px;text-transform:none;letter-spacing:0;color:var(--ink)">Venter på første mens</h2>
+    <p class="small muted" style="margin:0">Graviditeten ble avsluttet ${fmt(PR.pe)}. Det kan ta tid før mensen kommer tilbake, særlig ved amming. Logg den når den kommer, så starter spådommene igjen.</p></div>
+    <div class="card"><h2>I dag</h2><button class="btn" style="background:var(--per)" data-act="qstart">Mensen startet i dag</button>
+    <div style="margin-top:12px">${summary(d)||'<span class="small muted">Ingenting logget i dag ennå.</span>'}</div>
+    <button class="btn ghost" style="margin-top:12px" data-act="logtoday">Logg symptomer, smerter og mer</button></div>`;
+}
+function vPreg(PR){
+  const p=DB.preg, I=pregInfo(p), t=today(), d=DB.days[t]||{}, w=I.w;
+  const C=150,R=124,W=22,circ=2*Math.PI*R, frac=Math.min(1,Math.max(0,I.days/280));
+  const tick=f=>{ const a=f*2*Math.PI-Math.PI/2; return `<line x1="${C+(R-15)*Math.cos(a)}" y1="${C+(R-15)*Math.sin(a)}" x2="${C+(R+15)*Math.cos(a)}" y2="${C+(R+15)*Math.sin(a)}" stroke="var(--card)" stroke-width="3"/>`; };
+  const ring=`<svg viewBox="0 0 300 300"><circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--soft)" stroke-width="${W}"/>
+    <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--accent)" stroke-width="${W}" stroke-linecap="round" stroke-dasharray="${(frac*circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${C} ${C})"/>${tick(14/40)}${tick(28/40)}</svg>`;
+  const left=I.left, termTxt=left>0?`om ${dn(left)} (${Math.floor(left/7)} uker ${left%7} d)`:left===0?'i dag':`${dn(-left)} over termin`;
+  const size=w<4?'Det er helt i starten ennå.':`Babyen er omtrent som ${FRUIT[Math.min(40,w)]}${WEIGHT[Math.min(40,w)]?`, ca. ${WEIGHT[Math.min(40,w)]}`:''}.`;
+  return `<div class="card" style="padding:10px 12px 14px"><div class="ringbox">${ring}<div class="ringc"><div class="d"><b>I dag</b>, ${fmt(t)}</div>
+    <div class="m" style="font-size:40px">${w}+${I.d}</div><div class="p" style="color:var(--accent)">Svangerskapsuke ${w+1} · ${I.tri}. trimester</div></div></div>
+    <div class="legend"><span>Merkene viser overgang til 2. og 3. trimester</span></div></div>
+  <div class="card"><h2>Termin</h2><div style="font-size:21px;font-weight:800">${fmtY(I.due)}</div><div class="small muted" style="margin-top:2px">${termTxt} · ${p.due?'fra ultralyd':'beregnet fra siste mens'}</div></div>
+  <div class="card"><h2>Uke ${w+1}</h2><p style="margin:0;font-size:15px">${size}</p><p class="tiny muted" style="margin:8px 0 0">Størrelser er omtrentlige og varierer.</p></div>
+  <div class="card"><h2>I dag</h2>${summary(d)||'<span class="small muted">Ingenting logget i dag ennå.</span>'}
+    <button class="btn ghost" style="margin-top:12px" data-act="logtoday">Logg symptomer, vekt og mer</button></div>
+  <div class="card"><h2>Graviditetsnotat</h2><textarea id="h-pnote" placeholder="Tanker, spørsmål til jordmor, milepæler …">${esc(p.note||'')}</textarea></div>
+  <div class="card"><div class="row"><button class="btn sm ghost" data-act="pregopen">Endre datoer</button><button class="btn sm ghost" data-act="pregendopen">Avslutt graviditet</button></div>
+    <p class="tiny muted" style="margin:10px 0 0">Mensspådommer er satt på pause. Termin fra ultralyd er mer presis enn termin fra siste mens.</p></div>`;
 }
 function summary(d){
   if(!d) return '';
@@ -418,6 +471,9 @@ function summary(d){
   (d.pms||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--pms) 16%,transparent)">${esc(x)}</span>`));
   (d.mood||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--mood) 16%,transparent)">${esc(x)}</span>`));
   (d.fac||[]).forEach(x=>tags.push(`<span class="tag">${esc(x)}</span>`));
+  (d.pg||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--accent) 14%,transparent)">${esc(x)}</span>`));
+  (d.appt||[]).forEach(x=>tags.push(`<span class="tag" style="background:color-mix(in srgb,var(--accent) 14%,transparent)">📅 ${esc(x)}</span>`));
+  if(d.wt) tags.push(`<span class="tag">⚖ ${esc(d.wt)} kg</span>`);
   if(d.lh) tags.push(`<span class="tag" style="background:var(--fert-soft)">LH: ${esc(d.lh)}</span>`);
   if(d.dis) tags.push(`<span class="tag">Utflod: ${esc(d.dis)}</span>`);
   if(d.temp) tags.push(`<span class="tag">🌡 ${esc(d.temp)} °C</span>`);
@@ -430,7 +486,7 @@ function vCal(){
   const {m}=buildMarks(), t=today();
   const keys=Object.keys(DB.days).sort();
   let start=addD(t,-183); if(keys.length&&diff(keys[0],start)<0) start=keys[0];
-  let [y,mo]=ymd(start); const [ey,em]=ymd(addD(t,92));
+  let [y,mo]=ymd(start); let endK=addD(t,92); if(DB.preg){ const du=addD(pregInfo(DB.preg).due,14); if(diff(du,endK)>0) endK=du; } const [ey,em]=ymd(endK);
   let h=`<div class="legend" style="margin:0 0 6px"><span><i style="background:var(--per)"></i>Mens</span><span><i style="border:2px solid var(--per);width:9px;height:9px"></i>Ventet</span><span><i style="background:var(--fert-soft);border:1px solid var(--fert)"></i>Fruktbart</span><span><i style="background:var(--fert)"></i>Eggløsning</span></div>
   <div class="cal-h"><span>M</span><span>T</span><span>O</span><span>T</span><span>F</span><span>L</span><span>S</span></div>`;
   while(y<ey||(y===ey&&mo<=em)){
@@ -442,6 +498,7 @@ function vCal(){
       if((D.flow||0)>=2){ cls.push('per'); if(D.flow===2) cls.push('l1'); }
       else { if(s.has('pred')) cls.push('pred'); else if(s.has('fert')) cls.push('fert'); if(D.flow===1) cls.push('spot'); }
       if(s.has('ov')&&!(D.flow>=2)) cls.push('ov');
+      if(s.has('due')) cls.push('due');
       if(k===t) cls.push('today'); if(diff(k,t)>0) cls.push('fut');
       const dots=[]; if(D.lh==='Positiv') dots.push('var(--fert)'); if(D.sex) dots.push('var(--sex)'); if(D.pain?.length) dots.push('var(--pain)'); if(D.pms?.length||D.mood?.length) dots.push('var(--pms)'); if(D.note||D.fac?.length) dots.push('var(--muted)');
       h+=`<button class="cd ${cls.join(' ')}" data-act="day" data-k="${k}">${dd}${dots.length?`<span class="dots">${dots.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}</button>`;
@@ -475,14 +532,14 @@ function tempChart(c,end,PR){
 }
 function vAna(){
   const PR=predict();
-  if(PR.none) return `<div class="card"><p class="muted" style="margin:0">Logg minst én mens for å se analyse.</p></div>`;
+  if(!PR.S.last) return `<div class="card"><p class="muted" style="margin:0">Logg minst én mens for å se analyse.</p></div>`;
   const S=PR.S, t=today(), cs=S.cs;
   const varr=S.min!=null&&S.used.length>=2?S.max-S.min:null;
   let h=`<div class="stat">
     <div class="card"><div class="k">Syklus (snitt)</div><div class="v">${S.avgC} <span>dager</span></div><div class="s muted">${S.used.length?`${S.used.length} sykluser`:'standardverdi'}</div></div>
     <div class="card"><div class="k">Variasjon</div><div class="v">${varr!=null?varr+' <span>dager</span>':'–'}</div><div class="s" style="color:${varr==null?'var(--muted)':varr<=7?'var(--fert)':'var(--pms)'}">${varr==null?'trenger 2+ sykluser':varr<=7?`Jevn (${S.min}–${S.max})`:`Varierer (${S.min}–${S.max})`}</div></div>
     <div class="card"><div class="k">Mens (snitt)</div><div class="v">${S.avgP} <span>dager</span></div><div class="s muted">${S.nP?`${S.nP} perioder`:'standardverdi'}</div></div>
-    <div class="card"><div class="k">Neste mens</div><div class="v" style="font-size:22px">${PR.late>0?'Forsinket':fmt(PR.next)}</div><div class="s muted">${PR.late>0?dn(PR.late)+' over':'dag '+PR.cd+' av '+S.avgC}</div></div>
+    <div class="card"><div class="k">Neste mens</div><div class="v" style="font-size:22px">${PR.preg?'Gravid':PR.post?'–':PR.late>0?'Forsinket':fmt(PR.next)}</div><div class="s muted">${PR.preg?'spådommer på pause':PR.post?'venter på første mens':PR.late>0?dn(PR.late)+' over':'dag '+PR.cd+' av '+S.avgC}</div></div>
   </div>`;
   { const cur=cs[cs.length-1]; let tc=tempChart(cur,t,PR);
     if(!tc){ for(let i=cs.length-2;i>=0&&!tc;i--) tc=tempChart(cs[i],addD(cs[i].next,-1),PR); }
@@ -506,12 +563,14 @@ function vAna(){
     const cur=!c.next, end=cur?t:addD(c.next,-1);
     const fac={}; range(c.start,end).forEach(k=>(DB.days[k]?.fac||[]).forEach(f=>fac[f]=(fac[f]||0)+1));
     const facTxt=Object.entries(fac).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([f,n])=>`<span class="tag">${esc(f)}${n>1?' ×'+n:''}</span>`).join('');
-    const o=cur?(PR.src!=='cal'?{ov:PR.ov,src:PR.src}:null):(()=>{const x=cycleOv(c,PR.L);return x.src!=='cal'?x:null;})();
+    const o=cur?(PR.src!=='cal'&&PR.src!=='none'?{ov:PR.ov,src:PR.src}:null):(()=>{const x=cycleOv(c,PR.L);return x.src!=='cal'?x:null;})();
     const ovTxt=o?` · Eggløsning dag ${diff(o.ov,c.start)+1} (${{temp:'temperatur',lh:'LH-test',mucus:'utflod'}[o.src]})`:'';
     h+=`<div class="cy ${c.excluded?'ex':''}">
       <div class="t"><b>${fmt(c.start)} – ${cur?'nå':fmt(end)}</b><span class="len">${cur?'dag '+(diff(t,c.start)+1):dn(c.len)}</span></div>
       <div class="small muted">Mens ${dn(c.periodLen)}${ovTxt}${c.excluded?` · <b style="color:var(--pms)">Utenfor snitt: ${esc(c.reason||'unntak')}</b>`:''}</div>
-      ${facTxt?`<div style="margin-top:5px">${facTxt}</div>`:''}
+      ${facTxt||pregFor(c)?`<div style="margin-top:5px">${pregFor(c)?'<span class="tag" style="background:color-mix(in srgb,var(--accent) 16%,transparent)">🤰 Graviditet</span>':''}${facTxt}</div>`:''}
+      ${cnoteGet(c.start)?`<div class="small" style="margin-top:6px;white-space:pre-wrap;border-left:3px solid var(--accent);padding-left:9px">${esc(cnoteGet(c.start))}</div>`:''}
+      ${(()=>{ const dn_=range(c.start,end).filter(k=>DB.days[k]?.note); return dn_.length?`<details style="margin-top:6px"><summary class="small" style="cursor:pointer">Dagsnotater (${dn_.length})</summary>${dn_.map(k=>`<div class="small" style="margin-top:6px"><b>${fmt(k)}:</b> <span style="white-space:pre-wrap">${esc(DB.days[k].note)}</span></div>`).join('')}</details>`:''; })()}
       <div style="margin-top:8px">${c.excluded
         ?`<button class="btn sm ghost" data-act="unexcl" data-k="${c.start}">Ta med i snittet igjen</button>`
         :`<details><summary class="small" style="cursor:pointer;color:var(--accent)">Hold utenfor snitt…</summary><div class="chips" style="margin-top:8px">${REASONS.map(r=>`<button class="chip" data-act="excl" data-k="${c.start}" data-v="${r}">${r}</button>`).join('')}</div></details>`}</div>
@@ -540,6 +599,13 @@ function vAna(){
   h+=`<div class="card"><h2>Humør</h2>${bars(cnt('mood'),'var(--mood)')}</div>`;
   const sexN=keys.filter(k=>DB.days[k].sex).length, sexCur=range(PR.ls,t).filter(k=>DB.days[k]?.sex).length;
   h+=`<div class="card"><h2>Samleie</h2><div class="list"><div class="li"><span>Denne syklusen</span><b>${sexCur}</b></div><div class="li"><span>Siste ${cs.length>=4?'4':cs.length} sykluser</span><b>${sexN}</b></div></div></div>`;
+  // alle notater
+  const notes=[];
+  Object.keys(DB.days).forEach(k=>{ if(DB.days[k].note) notes.push({k,lbl:fmtY(k),txt:DB.days[k].note}); });
+  Object.keys(DB.cnotes).forEach(k=>notes.push({k,lbl:'Syklus fra '+fmtY(k),txt:DB.cnotes[k]}));
+  allPregs().forEach(p=>{ if(p.note) notes.push({k:p.lmp,lbl:'Graviditet fra '+fmtY(p.lmp),txt:p.note}); });
+  notes.sort((a,b)=>diff(b.k,a.k));
+  h+=`<div class="card"><h2>Alle notater</h2>${notes.length?notes.slice(0,40).map(n=>`<div class="li" style="display:block"><div class="tiny muted" style="font-weight:600">${n.lbl}</div><div class="small" style="white-space:pre-wrap;margin-top:2px">${esc(n.txt)}</div></div>`).join(''):'<p class="small muted" style="margin:0">Ingen notater ennå.</p>'}</div>`;
   return h;
 }
 
@@ -552,6 +618,9 @@ function vMore(){
     <label class="f"><span>Menslengde</span><input type="number" id="s-p" value="${st.periodLen}" min="1" max="12"></label></div>
     <label class="f" style="margin:0"><span>Lutealfase (dager fra eggløsning til mens)</span><input type="number" id="s-l" value="${st.luteal}" min="9" max="18"></label>
   </div>
+  <div class="card"><h2>Graviditet</h2>${DB.preg?(()=>{const I=pregInfo(DB.preg);return `<p style="margin:-2px 0 12px">Gravid · uke <b>${I.w}+${I.d}</b> · termin ${fmtY(I.due)}</p><div class="row"><button class="btn sm ghost" data-act="pregopen">Endre datoer</button><button class="btn sm ghost" data-act="pregendopen">Avslutt</button></div>`;})()
+    :`<p class="small muted" style="margin:-4px 0 12px">Graviditetsmodus viser svangerskapsuke, termin og babyens størrelse, og setter mensspådommene på pause.</p><button class="btn sm" data-act="pregopen">Start graviditetsmodus</button>`}
+    ${(DB.pregHist||[]).length?`<div class="sublbl">Tidligere</div>${DB.pregHist.map((p,i)=>`<div class="li"><span>${fmtY(p.lmp)} – ${fmtY(p.end)}${p.outcome?' · '+esc(p.outcome):''}</span><button class="btn sm ghost" data-act="pregdel" data-i="${i}" aria-label="Slett">✕</button></div>`).join('')}`:''}</div>
   <div class="card"><h2>Tema</h2><div class="seg">${[['','Auto'],['light','Lyst'],['dark','Mørkt']].map(([v,l])=>`<button class="${th===v?'on':''}" data-act="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
   <div class="card"><h2>Backup</h2>
     <p class="small muted" style="margin:-4px 0 12px">Dataene ligger bare på denne enheten. Last ned en backup av og til, særlig før du bytter telefon eller tømmer nettleseren.</p>
@@ -563,21 +632,42 @@ function vMore(){
 }
 
 /* ================= Dagsark ================= */
-let SK=null, PB=null, PBi=-1;
-function openDay(k){ SK=k; PB=null; PBi=-1; drawSheet(); $('#back').classList.add('on'); $('#sheet').classList.add('on'); if(!openDay._p){ history.pushState({sh:1},''); openDay._p=true; } }
-function closeSheet(fromPop){ if(!SK) return; SK=null; $('#back').classList.remove('on'); $('#sheet').classList.remove('on'); if(openDay._p&&!fromPop){ openDay._p=false; history.back(); } else openDay._p=false; render(); }
-window.addEventListener('popstate',()=>{ if(SK) closeSheet(true); });
+let SK=null, SM=null, PB=null, PBi=-1, PEO='';
+function showSheet(){ $('#back').classList.add('on'); $('#sheet').classList.add('on'); if(!showSheet._p){ history.pushState({sh:1},''); showSheet._p=true; } }
+function openDay(k){ SM='day'; SK=k; PB=null; PBi=-1; drawSheet(); $('#shb').scrollTop=0; showSheet(); }
+function closeSheet(fromPop){ if(!SM) return; SM=null; SK=null; $('#back').classList.remove('on'); $('#sheet').classList.remove('on'); if(showSheet._p&&!fromPop){ showSheet._p=false; history.back(); } else showSheet._p=false; render(); }
+window.addEventListener('popstate',()=>{ if(SM) closeSheet(true); });
+function openPreg(){ SM='preg'; SK=null; const p=DB.preg, S=stats(), t=today();
+  $('#shh').innerHTML=`<div><h3>Graviditet</h3><div class="sub">${p?'Endre datoer':'Start graviditetsmodus'}</div></div><button class="x" data-act="close" aria-label="Lukk">✕</button>`;
+  $('#shb').innerHTML=`<label class="f"><span>Første dag i siste mens</span><input type="date" id="pg-lmp" value="${p?.lmp||S.last?.start||t}" max="${t}"></label>
+    <label class="f"><span>Termindato fra ultralyd (valgfritt)</span><input type="date" id="pg-due" value="${p?.due||''}"></label>
+    <p class="small muted" style="margin:0 0 14px">Uten ultralydtermin regnes termin som 40 uker etter siste mens, justert for sykluslengden din. Mensspådommene settes på pause så lenge graviditetsmodus er på, og syklusen tas ikke med i snittet.</p>
+    <button class="btn" data-act="pregsave">${p?'Lagre':'Start graviditetsmodus'}</button>`;
+  $('#shb').scrollTop=0; showSheet(); }
+function openPregEnd(){ SM='pregend'; SK=null; PEO=''; const t=today();
+  $('#shh').innerHTML=`<div><h3>Avslutt graviditet</h3><div class="sub">Vanlig syklussporing starter igjen</div></div><button class="x" data-act="close" aria-label="Lukk">✕</button>`;
+  $('#shb').innerHTML=`<label class="f"><span>Dato</span><input type="date" id="pe-d" value="${t}" max="${t}"></label>
+    <div class="sublbl">Hva skjedde? (valgfritt)</div><div class="chips" id="pe-o">${OUTC.map(o=>`<button class="chip" data-act="peo" data-v="${o}">${o}</button>`).join('')}</div>
+    <label class="f" style="margin-top:12px"><span>Notat (valgfritt)</span><textarea id="pe-n"></textarea></label>
+    <button class="btn" data-act="pregend">Avslutt graviditetsmodus</button>
+    <p class="small muted" style="margin:10px 0 0">Graviditeten lagres i historikken. Logg første mens når den kommer, så starter spådommene igjen.</p>`;
+  $('#shb').scrollTop=0; showSheet(); }
 function chipSet(f,list,col,multi=true){
   const d=DB.days[SK]||{}, cur=d[f];
   return `<div class="chips" style="--c:${col}">${list.map(v=>{ const on=multi?(cur||[]).includes(v):cur===v; return `<button class="chip ${on?'on':''}" data-act="${multi?'tog':'set'}" data-f="${f}" data-v="${esc(v)}">${esc(v)}</button>`; }).join('')}</div>`;
 }
 function pbChips(f,list){ return `<div class="chips" style="--c:var(--pain)">${list.map(v=>`<button class="chip ${(PB[f]||[]).includes(v)?'on':''}" data-act="pbtog" data-f="${f}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`; }
 function drawSheet(){
+  if(SM!=='day') return;
   const k=SK, d=DB.days[k]||{}, fut=diff(k,today())>0, cs=cycles(), c=cycleOf(k,cs);
-  $('#shh').innerHTML=`<div><h3>${fmtW(k)}</h3><div class="sub">${c?'Syklusdag '+(diff(k,c.start)+1):fmtY(k)}${fut?' · fremtidig dag':''}</div></div><button class="x" data-act="close" aria-label="Lukk">✕</button>`;
+  const pg=pregAt(k);
+  $('#shh').innerHTML=`<div><h3>${fmtW(k)}</h3><div class="sub">${pg?`Gravid · uke ${pg.w}+${pg.d}`:c?'Syklusdag '+(diff(k,c.start)+1):fmtY(k)}${fut?' · fremtidig dag':''}</div></div><button class="x" data-act="close" aria-label="Lukk">✕</button>`;
   if(fut){ $('#shb').innerHTML=`<div class="alert info">Du kan logge for i dag og dager som har vært. ${(()=>{const {m}=buildMarks(),s=m[k]||new Set();return s.has('pred')?'Mens er ventet denne dagen.':s.has('ov')?'Anslått eggløsning.':s.has('fert')?'Anslått fruktbar dag.':'';})()}</div>`; return; }
   const sc=$('#shb').scrollTop, fl=d.flow||0, pains=d.pain||[];
-  let h=`<div class="sec"><h4><i style="background:var(--per)"></i>Blødning</h4>
+  let h=pg?`<div class="sec"><h4><i style="background:var(--accent)"></i>Graviditet · uke ${pg.w}+${pg.d}</h4>${chipSet('pg',PREGS,'var(--accent)')}
+    <div class="sublbl">Kontroll</div>${chipSet('appt',APPT,'var(--accent)')}
+    <div class="sublbl">Vekt</div><input type="number" id="d-wt" step="0.1" inputmode="decimal" placeholder="kg" value="${esc(d.wt||'')}"></div>`:'';
+  h+=`<div class="sec"><h4><i style="background:var(--per)"></i>Blødning</h4>
     <div class="seg" style="--c:var(--per)">${FLOW.map((f,i)=>`<button class="${fl===i&&i?'on':''}" data-act="flow" data-v="${i}">${f}</button>`).join('')}</div>
     <details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--accent)">Fyll ut flere dager på én gang (eldre mens)…</summary>
       <div class="row" style="margin-top:8px"><input type="number" id="fp-n" value="${stats().avgP}" min="1" max="12"><button class="btn sm" data-act="fillp">Fyll dager</button></div>
@@ -609,7 +699,9 @@ function drawSheet(){
     <p class="tiny muted" style="margin:6px 0 0">Mål rett etter oppvåkning, før du står opp. En varig stigning på ca. 0,2–0,5 °C bekrefter eggløsning.</p></div>`;
   h+=`<div class="sec"><h4><i style="background:var(--muted)"></i>Faktorer</h4>${chipSet('fac',FAC,'var(--accent)')}
     <p class="tiny muted" style="margin:8px 0 0">Blir mensen forsinket, kan du holde syklusen utenfor snittet (f.eks. pga. stress) fra forsiden eller Analyse.</p></div>`;
-  h+=`<div class="sec"><h4>Notat</h4><textarea id="d-note" placeholder="Notat">${esc(d.note||'')}</textarea></div>`;
+  h+=`<div class="sec"><h4>Notater</h4><div class="sublbl" style="margin-top:0">For denne dagen</div><textarea id="d-note" placeholder="Notat for ${fmt(k)}">${esc(d.note||'')}</textarea>
+    ${pg&&pg.p===DB.preg?`<div class="sublbl">Felles for graviditeten</div><textarea id="p-note" placeholder="Gjelder hele graviditeten">${esc(DB.preg.note||'')}</textarea>`
+      :c&&!pg?`<div class="sublbl">Felles for syklusen fra ${fmt(c.start)}</div><textarea id="c-note" placeholder="Gjelder hele syklusen/mensen">${esc(cnoteGet(c.start))}</textarea>`:''}</div>`;
   $('#shb').innerHTML=h; $('#shb').scrollTop=sc;
 }
 
@@ -639,6 +731,17 @@ document.addEventListener('click',e=>{
     case 'pbcancel': PB=null; PBi=-1; drawSheet(); break;
     case 'pbsave': { if(!PB.loc.length&&!PB.q.length) return toast('Velg hvor eller hvordan det gjør vondt'); const d=day(SK); d.pain=d.pain||[]; if(PBi>=0) d.pain[PBi]=PB; else d.pain.push(PB); PB=null; PBi=-1; save(); drawSheet(); break; }
     case 'pbdel': { e.stopPropagation(); const d=day(SK); d.pain.splice(+el.dataset.i,1); if(PBi===+el.dataset.i){PB=null;PBi=-1;} clean(SK); save(); drawSheet(); break; }
+    case 'pregopen': openPreg(); break;
+    case 'pregendopen': openPregEnd(); break;
+    case 'pregsave': { const l=$('#pg-lmp').value, du=$('#pg-due').value, t=today(); if(!l) return toast('Velg første dag i siste mens'); if(diff(l,t)>0) return toast('Datoen kan ikke være i fremtiden');
+      if(du&&diff(du,l)<140) return toast('Termindatoen ser feil ut'); const S=stats(); const note=DB.preg?.note||'';
+      DB.preg={lmp:l,due:du||'',dueCalc:addD(l,280+(S.avgC-28)),note};
+      const c=S.cs.find(x=>Math.abs(diff(x.start,l))<=3); if(c) DB.meta[c.start]={excluded:true,reason:'Graviditet'};
+      save(); closeSheet(); go('home'); toast('Graviditetsmodus er på'); break; }
+    case 'peo': PEO=PEO===v?'':v; document.querySelectorAll('#pe-o .chip').forEach(x=>x.classList.toggle('on',x.dataset.v===PEO)); break;
+    case 'pregend': { const dt=$('#pe-d').value||today(); if(diff(dt,DB.preg.lmp)<0) return toast('Datoen er før graviditeten startet'); const n=$('#pe-n').value.trim();
+      DB.pregHist.push({...DB.preg,end:dt,outcome:PEO,note:[DB.preg.note,n].filter(Boolean).join('\n')}); DB.preg=null; save(); closeSheet(); go('home'); break; }
+    case 'pregdel': if(confirm('Slette denne graviditeten fra historikken?')){ DB.pregHist.splice(+el.dataset.i,1); save(); render(); } break;
     case 'theme': DB.settings.theme=v; save(); applyTheme(); render(); break;
     case 'export': { const b=new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}); const u=URL.createObjectURL(b); const x=document.createElement('a'); x.href=u; x.download=`syklus-backup-${today()}.json`; document.body.appendChild(x); x.click(); x.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); break; }
     case 'import': $('#imp').click(); break;
@@ -649,6 +752,10 @@ document.addEventListener('input',e=>{
   const id=e.target.id;
   if(id==='pb-i'&&PB){ PB.i=+e.target.value; $('#pbi').textContent=PB.i+'/10'; }
   else if(id==='pb-med'&&PB) PB.med=e.target.value;
+  else if(id==='c-note'&&SK){ const c=cycleOf(SK,cycles()); if(c) cnoteSet(c.start,e.target.value); }
+  else if(id==='h-cnote'){ const S=stats(); if(S.last) cnoteSet(S.last.start,e.target.value); }
+  else if((id==='p-note'||id==='h-pnote')&&DB.preg){ DB.preg.note=e.target.value; save(); }
+  else if(id==='d-wt'&&SK){ const d=day(SK); d.wt=e.target.value; clean(SK); save(); }
   else if((id==='d-temp'||id==='d-note')&&SK){ const d=day(SK); d[id==='d-temp'?'temp':'note']=e.target.value; clean(SK); save(); }
   else if(id==='s-c'||id==='s-p'||id==='s-l'){ const n=+e.target.value; if(!n) return; const key={'s-c':'cycleLen','s-p':'periodLen','s-l':'luteal'}[id]; const lim={cycleLen:[15,60],periodLen:[1,12],luteal:[9,18]}[key]; DB.settings[key]=Math.max(lim[0],Math.min(lim[1],n)); save(); }
 });
