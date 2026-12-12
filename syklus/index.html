@@ -182,6 +182,19 @@ svg.chart{width:100%;height:auto;display:block}
 .wtxt p{margin:0;font-size:14.5px;line-height:1.5}
 .wi{font-size:20px;line-height:1.25;flex:none;width:26px;text-align:center}
 .wtxt.tip{background:var(--soft);border-radius:12px;padding:10px 12px;margin-bottom:0}
+.krow{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.kstat{position:relative;width:112px;height:112px;flex:none}
+.kring{width:100%;height:100%}
+.kn{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.kn b{font-size:34px;font-weight:800;line-height:1} .kn span{font-size:12px;color:var(--muted)}
+.kel{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:2px 0}
+.kbtn{appearance:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:92px;border-radius:22px;
+  background:linear-gradient(160deg,var(--accent),color-mix(in srgb,var(--accent) 70%,#6b1238));color:#fff;font-size:30px;cursor:pointer;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 35%,transparent);user-select:none;touch-action:manipulation}
+.kbtn span{font-size:15px;font-weight:700}
+.kbtn:active{transform:scale(.97)}
+.kbtn.bump{animation:bump .3s ease}
+@keyframes bump{40%{transform:scale(.94)}100%{transform:none}}
+.btn:disabled{opacity:.4}
 .hidden{display:none!important}
 </style>
 </head>
@@ -206,8 +219,8 @@ svg.chart{width:100%;height:auto;display:block}
 <script>
 /* ================= Data ================= */
 const LS='syklus_v1';
-const blank=()=>({v:1,settings:{cycleLen:28,periodLen:5,luteal:14,theme:''},days:{},meta:{},cnotes:{},preg:null,pregHist:[]});
-function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; d.cnotes=d.cnotes||{}; d.pregHist=d.pregHist||[]; d.preg=d.preg||null; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
+const blank=()=>({v:1,settings:{cycleLen:28,periodLen:5,luteal:14,theme:''},days:{},meta:{},cnotes:{},preg:null,pregHist:[],kicks:[],kickS:null});
+function load(){ try{ const d=JSON.parse(localStorage.getItem(LS)); if(d&&d.days){ d.settings=Object.assign(blank().settings,d.settings||{}); d.meta=d.meta||{}; d.cnotes=d.cnotes||{}; d.pregHist=d.pregHist||[]; d.preg=d.preg||null; d.kicks=d.kicks||[]; d.kickS=d.kickS||null; Object.values(d.days).forEach(x=>{ if(x&&x.fac) x.fac=x.fac.map(f=>f==='Test negativ'?'Graviditetstest neg.':f==='Test positiv'?'Graviditetstest pos.':f); }); return d; } }catch(e){} return blank(); }
 let DB=load();
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(DB)); }catch(e){ toast('Kunne ikke lagre på enheten'); } }
 
@@ -596,6 +609,7 @@ function vPreg(PR){
   </div>
   <div class="wkscroll" id="wks">${chips}</div>
   <div class="card"><div class="row" style="align-items:baseline"><div><div class="k small muted" style="font-weight:600">Termin</div><div style="font-size:19px;font-weight:800">${fmtY(I.due)}</div></div><div style="text-align:right" class="small muted">${termTxt}<br>${p.due?'fra ultralyd':'fra siste mens'}</div></div>${prog}</div>
+  ${cw>=16?kickCard():''}
   <div class="card"><h2>Babyen i uke ${sw}</h2><div class="wtxt"><span class="wi">👶</span><p>${wk[0]}</p></div>
     <div class="wtxt"><span class="wi">🤰</span><p>${wk[1]}</p></div>
     <div class="wtxt tip"><span class="wi">💡</span><p>${wk[2]}</p></div>
@@ -616,6 +630,44 @@ function vPreg(PR){
   setTimeout(()=>{ const el=document.querySelector('#wks .wkc.on'); if(el) el.parentNode.scrollLeft=el.offsetLeft-el.parentNode.clientWidth/2+el.clientWidth/2; },0);
   return h;
 }
+/* ---- sparketeller ---- */
+const mmss=ms=>{ const s=Math.max(0,Math.floor(ms/1000)); return `${Math.floor(s/60)}:${pad(s%60)}`; };
+const mins=ms=>{ if(ms<60000) return 'under 1 min'; const m=Math.round(ms/60000); return m<60?`${m} min`:`${Math.floor(m/60)} t ${m%60} min`; };
+const tclock=ms=>{ const d=new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function kickCard(){
+  const K=DB.kickS, n=K?K.taps.length:0, C=56, R=50, circ=2*Math.PI*R, f=Math.min(1,n/10);
+  const ring=`<svg viewBox="0 0 112 112" class="kring"><circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${n>=10?'var(--fert)':'var(--accent)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f*circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${C} ${C})"/></svg>`;
+  const t10=K&&n>=10?K.taps[9]-K.s:null;
+  const hist=DB.kicks.slice(-30).reverse();
+  let h=`<div class="card" id="kickcard"><h2>Sparketeller</h2>`;
+  if(K){
+    h+=`<div class="krow"><div class="kstat">${ring}<div class="kn"><b>${n}</b><span>av 10</span></div></div>
+      <div class="kinfo"><div class="small muted">Startet ${tclock(K.s)}</div><div class="kel" id="k-el">${mmss(Date.now()-K.s)}</div>
+      ${t10!=null?`<div class="small" style="color:var(--fert);font-weight:700">10 bevegelser på ${mins(t10)} 🎉</div>`:`<div class="small muted">${n?'Siste: '+tclock(K.taps[n-1]):'Trykk ved hver bevegelse'}</div>`}</div></div>
+      <button class="kbtn" data-act="kick">👣<span>Spark!</span></button>
+      <div class="row" style="margin-top:12px"><button class="btn sm ghost" data-act="kundo" ${n?'':'disabled'}>Angre</button><button class="btn sm" data-act="kend">Avslutt og lagre</button></div>`;
+  } else {
+    h+=`<p class="small muted" style="margin:-4px 0 12px">Velg et tidspunkt når babyen pleier å være aktiv, gjerne liggende på siden. Trykk på knappen ved hver bevegelse (spark, dult eller rulling). Tiden starter ved første trykk.</p>
+      <button class="kbtn" data-act="kick">👣<span>Start – første spark</span></button>`;
+    if(hist[0]) h+=`<p class="small" style="margin:12px 0 0;text-align:center">Sist: ${fmt(iso(new Date(hist[0].s)))} kl. ${tclock(hist[0].s)} · ${hist[0].n} bevegelser${hist[0].t10?` · 10 på ${mins(hist[0].t10)}`:` på ${mins(hist[0].e-hist[0].s)}`}</p>`;
+  }
+  if(hist.length){
+    const w=hist.slice(0,14).reverse(), mx=Math.max(30,...w.map(k=>(k.t10||k.e-k.s)/60000)), W=320,H=110,ML=26,PH=80,bw=(W-ML)/14;
+    let g=''; for(let v=0;v<=mx;v+=mx>60?30:10){ const y=8+PH-v/mx*PH; g+=`<line x1="${ML}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${ML-4}" y="${y+3}" font-size="9" text-anchor="end" fill="var(--muted)">${v}</text>`; }
+    w.forEach((k,i)=>{ const m=(k.t10||k.e-k.s)/60000, hh=Math.max(2,m/mx*PH), x=ML+i*bw+bw*.2;
+      g+=`<rect x="${x}" y="${8+PH-hh}" width="${bw*.6}" height="${hh}" rx="3" fill="${k.t10?'var(--accent)':'var(--muted)'}" opacity="${k.t10?.85:.4}"/>`;
+      g+=`<text x="${x+bw*.3}" y="${H-4}" font-size="8" text-anchor="middle" fill="var(--muted)">${new Date(k.s).getDate()}</text>`; });
+    const ok=hist.filter(k=>k.t10), avg=ok.length?mins(mean(ok.slice(0,10).map(k=>k.t10))):null;
+    h+=`<details style="margin-top:12px"><summary class="small" style="cursor:pointer;color:var(--accent)">Tidligere økter (${DB.kicks.length})</summary>
+      <div class="sublbl">Minutter til 10 bevegelser</div><svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg>
+      ${avg?`<p class="small" style="margin:4px 0 8px">Snitt (siste ${Math.min(10,ok.length)}): <b>${avg}</b> til 10 bevegelser</p>`:''}
+      <div class="list">${hist.slice(0,15).map((k,i)=>`<div class="li"><span class="small">${fmtW(iso(new Date(k.s)))} ${tclock(k.s)}</span><span class="small"><b>${k.n}</b> ${k.t10?`· 10 på ${mins(k.t10)}`:`på ${mins(k.e-k.s)}`} <button class="del" data-act="kdel" data-i="${DB.kicks.length-1-i}" aria-label="Slett" style="appearance:none;border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer">×</button></span></div>`).join('')}</div></details>`;
+  }
+  h+=`<p class="tiny muted" style="margin:12px 0 0">Det viktigste er å kjenne babyens vanlige mønster. Merker du færre eller svakere bevegelser enn vanlig, kontakt fødeavdelingen samme dag – ikke vent.</p></div>`;
+  return h;
+}
+function redrawKick(){ const el=document.getElementById('kickcard'); if(el){ const open=el.querySelector('details')?.open; el.outerHTML=kickCard(); if(open){ const d=document.querySelector('#kickcard details'); if(d) d.open=true; } } }
+setInterval(()=>{ const el=document.getElementById('k-el'); if(el&&DB.kickS) el.textContent=mmss(Date.now()-DB.kickS.s); },1000);
 function pregSymGrid(p,I){
   const lmpE=I.lmpE, end=p.end||today(), wkOf=k=>Math.floor(diff(k,lmpE)/7);
   const cnt={}, per={}; range(p.lmp,end).forEach(k=>{ const w=wkOf(k); (DB.days[k]?.pg||[]).forEach(s=>{ cnt[s]=(cnt[s]||0)+1; const key=s+'|'+w; per[key]=(per[key]||0)+1; }); });
@@ -915,6 +967,11 @@ document.addEventListener('click',e=>{
     case 'pwstep': PW=Math.max(4,Math.min(42,PW+ +v)); render(); break;
     case 'pwnow': PW=null; render(); break;
     case 'mtog': { const k=today(), d=day(k), arr=d[f]||(d[f]=[]), i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); clean(k); save(); el.classList.toggle('on'); break; }
+    case 'kick': { const now=Date.now(); if(!DB.kickS) DB.kickS={s:now,taps:[]}; DB.kickS.taps.push(now); save(); try{navigator.vibrate&&navigator.vibrate(25);}catch(_){}
+      if(DB.kickS.taps.length===10) toast(`10 bevegelser på ${mins(now-DB.kickS.s)} 🎉`); redrawKick(); const b=document.querySelector('#kickcard .kbtn'); if(b){ b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } break; }
+    case 'kundo': if(DB.kickS){ DB.kickS.taps.pop(); if(!DB.kickS.taps.length) DB.kickS=null; save(); redrawKick(); } break;
+    case 'kend': { const K=DB.kickS; if(K&&K.taps.length){ DB.kicks.push({s:K.s,e:K.taps[K.taps.length-1],n:K.taps.length,t10:K.taps.length>=10?K.taps[9]-K.s:null}); toast('Økt lagret'); } DB.kickS=null; save(); redrawKick(); break; }
+    case 'kdel': if(confirm('Slette denne økten?')){ DB.kicks.splice(+el.dataset.i,1); save(); redrawKick(); } break;
     case 'pregopen': openPreg(); break;
     case 'pregendopen': openPregEnd(); break;
     case 'pregsave': { const l=$('#pg-lmp').value, du=$('#pg-due').value, t=today(); if(!l) return toast('Velg første dag i siste mens'); if(diff(l,t)>0) return toast('Datoen kan ikke være i fremtiden');
