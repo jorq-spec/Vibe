@@ -195,6 +195,17 @@ svg.chart{width:100%;height:auto;display:block}
 .kbtn.bump{animation:bump .3s ease}
 @keyframes bump{40%{transform:scale(.94)}100%{transform:none}}
 .btn:disabled{opacity:.4}
+.pli{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.pli:first-child{border-top:0}
+.pli .pb_{flex:1;min-width:0} .pli .pn{font-size:14.5px;font-weight:600}
+.pli .pw{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.pli.done .pn,.pli.done .pw{color:var(--muted);font-weight:500}
+.pli.now .pw,.pli.now .pn{color:var(--accent)}
+.pck{appearance:none;flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--card);color:#fff;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.pck.on{background:var(--fert);border-color:var(--fert)}
+.tin{width:100%;border:1px solid var(--line);background:var(--field);color:var(--ink);font-family:inherit;font-size:16px;padding:12px 13px;border-radius:12px;outline:none}
+.tin:focus{border-color:var(--accent)}
+input[type=time]{width:100%;appearance:none;border:1px solid var(--line);background:var(--field);color:var(--ink);font-family:inherit;font-size:16px;font-weight:500;padding:12px 13px;border-radius:12px;outline:none}
 .hidden{display:none!important}
 </style>
 </head>
@@ -346,7 +357,7 @@ function phase(PR){
 function buildMarks(){
   const PR=predict(), m={}, t=today();
   const set=(k,c)=>{(m[k]=m[k]||new Set()).add(c);};
-  if(DB.preg) set(pregInfo(DB.preg).due,'due');
+  if(DB.preg){ set(pregInfo(DB.preg).due,'due'); progGet().forEach(it=>{ if(it.date) set(it.date,'apptm'); }); }
   if(PR.none) return {m,PR};
   const S=PR.S, L=PR.L;
   S.cs.forEach(c=>{ if(c.next&&c.len<=90){ const {ov}=cycleOv(c,L); range(addD(ov,-5),addD(ov,1)).forEach(k=>set(k,'fert')); set(ov,'ov'); } });
@@ -631,9 +642,7 @@ function vPreg(PR){
       <button class="btn sm ghost" style="flex:0 0 auto" data-act="logtoday">Full logg</button></div>
     <div class="sublbl">Kontroll i dag</div><div class="chips" style="--c:var(--accent)">${APPT.map(v=>`<button class="chip ${(d.appt||[]).includes(v)?'on':''}" data-act="mtog" data-f="appt" data-v="${v}">${v}</button>`).join('')}</div></div>`;
   h+=pregSymGrid(p,I)+pregWeight(p,I);
-  // kontrollprogram
-  h+=`<div class="card"><h2>Vanlig kontrollprogram</h2><div class="list">${PROG.map(([a,b,n])=>{ const done=I.w>b, now=I.w>=a&&I.w<=b; return `<div class="li"><span style="${done?'color:var(--muted)':''}">${done?'✓ ':now?'● ':''}${n}</span><b class="small" style="${now?'color:var(--accent)':done?'color:var(--muted)':''}">${a===0?'før uke 12':a===b?'uke '+a:'uke '+a+'–'+b}</b></div>`; }).join('')}</div>
-    <p class="tiny muted" style="margin:8px 0 0">Basert på det norske svangerskapsprogrammet. Jordmor eller lege kan legge opp et annet løp.</p></div>`;
+  h+=progCard(I);
   h+=`<div class="card"><h2>Graviditetsnotat</h2><textarea id="h-pnote" placeholder="Tanker, spørsmål til jordmor, milepæler …">${esc(p.note||'')}</textarea></div>
   <div class="card"><div class="row"><button class="btn sm ghost" data-act="pregopen">Endre datoer</button><button class="btn sm ghost" data-act="pregendopen">Avslutt graviditet</button></div>
     <p class="tiny muted" style="margin:10px 0 0">Mensspådommer er satt på pause. Informasjonen er generell, og hvert svangerskap er forskjellig. Kontakt jordmor eller lege hvis noe bekymrer deg.</p></div>`;
@@ -678,6 +687,39 @@ function kickCard(){
 }
 function redrawKick(){ const el=document.getElementById('kickcard'); if(el){ const open=el.querySelector('details')?.open; el.outerHTML=kickCard(); if(open){ const d=document.querySelector('#kickcard details'); if(d) d.open=true; } } }
 setInterval(()=>{ const el=document.getElementById('k-el'); if(el&&DB.kickS) el.textContent=mmss(Date.now()-DB.kickS.s); },1000);
+/* ---- kontrollprogram (redigerbart) ---- */
+function progGet(){ const p=DB.preg; return p.prog||PROG.map(([a,b,n],i)=>({id:'d'+i,name:n,from:a,to:b,date:'',time:'',done:false,note:''})); }
+function progSave(list){ DB.preg.prog=list; save(); }
+function progWk(it,I){ return it.date?Math.floor(diff(it.date,I.lmpE)/7):it.from; }
+function progState(it,I){ const t=today(), auto=it.date?diff(it.date,t)<0:I.w>it.to; const done=it.st==='done'?true:it.st==='open'?false:(!!it.done||auto); const now=!done&&(it.date?it.date===t:I.w>=it.from&&I.w<=it.to); return {done,now}; }
+function progWhen(it,I){ if(it.date){ const g=pregInfo(DB.preg,it.date); return `${fmtW(it.date)}${it.time?' kl. '+it.time:''}<span class="tiny muted" style="display:block;font-weight:500">uke ${g.w}+${g.d}</span>`; }
+  return it.from<=0?`før uke ${it.to+1}`:it.from===it.to?`uke ${it.from}`:`uke ${it.from}–${it.to}`; }
+function progCard(I){
+  const list=progGet().slice().sort((a,b)=>progWk(a,I)-progWk(b,I)||(a.date||'').localeCompare(b.date||''));
+  const next=list.find(it=>!progState(it,I).done);
+  return `<div class="card"><h2>Kontrollprogram</h2>
+    ${next?`<div class="alert info" style="margin-bottom:10px">Neste: <b>${esc(next.name)}</b> · ${next.date?fmtW(next.date)+(next.time?' kl. '+next.time:''):progWhen(next,I)}</div>`:''}
+    <div>${list.map(it=>{ const st=progState(it,I); return `<div class="pli ${st.done?'done':''} ${st.now?'now':''}" data-act="progedit" data-id="${it.id}">
+      <button class="pck ${st.done?'on':''}" data-act="progdone" data-id="${it.id}" aria-label="Fullført">${st.done?'✓':''}</button>
+      <div class="pb_"><div class="pn">${esc(it.name)}</div>${it.note?`<div class="tiny muted">${esc(it.note)}</div>`:''}</div>
+      <div class="pw">${progWhen(it,I)}</div></div>`; }).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sm" data-act="progedit" data-id="">+ Legg til kontroll</button>${DB.preg.prog?'<button class="btn sm ghost" data-act="progreset">Tilbakestill</button>':''}</div>
+    <p class="tiny muted" style="margin:10px 0 0">Trykk på en kontroll for å sette dato og klokkeslett, endre eller slette den. Standardlisten følger det norske svangerskapsprogrammet.</p></div>`;
+}
+function openProg(id){ SM='prog'; SK=null; const p=DB.preg, I=pregInfo(p), list=progGet(), w=Math.min(42,Math.max(4,I.w+1));
+  const it=list.find(x=>x.id===id)||{id:'',name:'',from:w,to:w,date:'',time:'',done:false,note:''};
+  $('#shh').innerHTML=`<div><h3>${it.id?'Endre kontroll':'Ny kontroll'}</h3><div class="sub">Kontrollprogram</div></div><button class="x" data-act="close" aria-label="Lukk">✕</button>`;
+  $('#shb').innerHTML=`<input type="hidden" id="pr-id" value="${it.id}">
+    <label class="f"><span>Navn</span><input type="text" id="pr-name" value="${esc(it.name)}" placeholder="F.eks. Kontroll hos jordmor" class="tin"></label>
+    <div class="chips" style="margin:-4px 0 14px">${['Jordmor','Lege','Ultralyd','Blodprøve','Glukosebelastning','Fødselsforberedelse'].map(n=>`<button class="chip" data-act="prname" data-v="${n}">${n}</button>`).join('')}</div>
+    <div class="row"><label class="f"><span>Dato</span><input type="date" id="pr-date" value="${it.date}"></label><label class="f"><span>Klokkeslett</span><input type="time" id="pr-time" value="${it.time}"></label></div>
+    <div class="row"><label class="f"><span>Fra uke</span><input type="number" id="pr-from" min="0" max="42" value="${it.from}"></label><label class="f"><span>Til uke</span><input type="number" id="pr-to" min="0" max="42" value="${it.to}"></label></div>
+    <p class="tiny muted" style="margin:-6px 0 12px">Uke brukes når dato ikke er satt.</p>
+    <label class="f"><span>Sted / notat</span><input type="text" id="pr-note" value="${esc(it.note)}" placeholder="F.eks. helsestasjonen, ta med urinprøve" class="tin"></label>
+    <label class="row" style="margin:4px 0 16px;cursor:pointer;flex:0"><input type="checkbox" id="pr-done" ${it.id&&progState(it,I).done?'checked':''} style="width:22px;height:22px;flex:0 0 auto;accent-color:var(--accent)"><span style="font-weight:600">Fullført</span></label>
+    <button class="btn" data-act="prsave">Lagre</button>
+    ${it.id?`<button class="btn danger" style="margin-top:10px" data-act="prdel">Slett kontrollen</button>`:''}`;
+  $('#shb').scrollTop=0; showSheet(); }
 function pregSymGrid(p,I){
   const lmpE=I.lmpE, end=p.end||today(), wkOf=k=>Math.floor(diff(k,lmpE)/7);
   const cnt={}, per={}; range(p.lmp,end).forEach(k=>{ const w=wkOf(k); (DB.days[k]?.pg||[]).forEach(s=>{ cnt[s]=(cnt[s]||0)+1; const key=s+'|'+w; per[key]=(per[key]||0)+1; }); });
@@ -742,7 +784,7 @@ function vCal(){
       if(s.has('ov')&&!(D.flow>=2)) cls.push('ov');
       if(s.has('due')) cls.push('due');
       if(k===t) cls.push('today'); if(diff(k,t)>0) cls.push('fut');
-      const dots=[]; if(D.lh==='Positiv') dots.push('var(--fert)'); if(D.sex) dots.push('var(--sex)'); if(D.pain?.length) dots.push('var(--pain)'); if(D.pms?.length||D.mood?.length) dots.push('var(--pms)'); if(D.note||D.fac?.length) dots.push('var(--muted)');
+      const dots=[]; if(s.has('apptm')) dots.push('var(--accent)'); if(D.lh==='Positiv') dots.push('var(--fert)'); if(D.sex) dots.push('var(--sex)'); if(D.pain?.length) dots.push('var(--pain)'); if(D.pms?.length||D.mood?.length) dots.push('var(--pms)'); if(D.note||D.fac?.length) dots.push('var(--muted)');
       h+=`<button class="cd ${cls.join(' ')}" data-act="day" data-k="${k}">${dd}${dots.length?`<span class="dots">${dots.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}</button>`;
     }
     h+=`</div></div>`;
@@ -982,6 +1024,16 @@ document.addEventListener('click',e=>{
     case 'kundo': if(DB.kickS){ DB.kickS.taps.pop(); if(!DB.kickS.taps.length) DB.kickS=null; save(); redrawKick(); } break;
     case 'kend': { const K=DB.kickS; if(K&&K.taps.length){ DB.kicks.push({s:K.s,e:K.taps[K.taps.length-1],n:K.taps.length,t10:K.taps.length>=10?K.taps[9]-K.s:null}); toast('Økt lagret'); } DB.kickS=null; save(); redrawKick(); break; }
     case 'kdel': if(confirm('Slette denne økten?')){ DB.kicks.splice(+el.dataset.i,1); save(); redrawKick(); } break;
+    case 'progedit': openProg(el.dataset.id); break;
+    case 'progdone': { e.stopPropagation(); const l=progGet(), it=l.find(x=>x.id===el.dataset.id); if(!it) break; const I=pregInfo(DB.preg); it.st=progState(it,I).done?'open':'done'; delete it.done; progSave(l); render(); break; }
+    case 'progreset': if(confirm('Tilbakestille kontrollprogrammet til standard? Egne endringer forsvinner.')){ delete DB.preg.prog; save(); render(); } break;
+    case 'prname': $('#pr-name').value=v; break;
+    case 'prsave': { const name=$('#pr-name').value.trim(); if(!name) return toast('Gi kontrollen et navn');
+      let a=Math.max(0,Math.min(42,parseInt($('#pr-from').value)||0)), b2=Math.max(0,Math.min(42,parseInt($('#pr-to').value)||a)); if(b2<a) b2=a;
+      const id=$('#pr-id').value, l=progGet(), o={id:id||('u'+Date.now().toString(36)),name,from:a,to:b2,date:$('#pr-date').value,time:$('#pr-time').value,note:$('#pr-note').value.trim()};
+      { const ck=$('#pr-done').checked, au=progState(o,pregInfo(DB.preg)).done; if(ck!==au) o.st=ck?'done':'open'; }
+      const ix=l.findIndex(x=>x.id===id); if(ix>=0) l[ix]=o; else l.push(o); progSave(l); closeSheet(); toast('Lagret'); break; }
+    case 'prdel': { const id=$('#pr-id').value; if(!confirm('Slette denne kontrollen?')) break; progSave(progGet().filter(x=>x.id!==id)); closeSheet(); break; }
     case 'pregopen': openPreg(); break;
     case 'pregendopen': openPregEnd(); break;
     case 'pregsave': { const l=$('#pg-lmp').value, du=$('#pg-due').value, t=today(); if(!l) return toast('Velg første dag i siste mens'); if(diff(l,t)>0) return toast('Datoen kan ikke være i fremtiden');
