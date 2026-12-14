@@ -268,6 +268,7 @@ hr.sep{border:0;border-top:1px solid var(--line-soft);margin:14px 0}
 .mbar-h{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
 .mbar-t{height:7px;border-radius:4px;background:var(--surface2);overflow:hidden}
 .mbar-t i{display:block;height:100%;border-radius:4px}
+.mbar-t i.cr,.bar i.cr{background:#9b7fe0}
 .mbar-t i.p{background:#3FB4BE}
 .mbar-t i.c{background:#F4B740}
 .mbar-t i.f{background:#E0705A}
@@ -728,6 +729,82 @@ function dayTotals(day){
     carbs:t.carbs+(e.carbs||0), fat:t.fat+(e.fat||0), fiber:t.fiber+(e.fiber||0)}), {kcal:0,protein:0,carbs:0,fat:0,fiber:0});
 }
 function weightOn(day){ const w=DB.food.weights.find(x=>x.date===day); return w?w.kg:null; }
+/* ============================================================
+   Creatine estimate (food databases don't list creatine, so it is
+   estimated from the food name). Values: mg creatine per 100 g.
+   Literature: herring 6.5–10 g/kg, pork ~5, beef ~4.5, salmon ~4.5,
+   tuna ~4, cod ~3, plaice ~2, chicken ~3.5, milk ~0.1 g/l.
+   ============================================================ */
+const CR_NONE=/vegan|vegetar|plantebasert|plant[- ]based|soya|\bsoy|tofu|quorn|havre|\boat|kokos|coconut|mandel|almond|risdrikk|rice ?milk|buljong|kraft\b|stock|broth|bouillon|dressing|saus(?!age)|sauce|kryddermiks|krydderblanding|seasoning|grillkrydder|kyllingkrydder|\bkrydder\b|marinade|smak av|flavou?r|fiskeolje|fish ?oil|levertran|\btran\b|omega|olivenolje|olive oil|rapsolje|kokosolje/;
+const CR_DISH=/lasagne|taco|pizza|grateng|gratin|gryte|stew|suppe|soup|wrap|sandwich|baguette|\bpai\b|\bpie\b|nugget|burrito|risotto|paella|\bwok|middag|dinner|salat|salad|pasta|spaghetti|toast|brød|bread|hot ?dog|masala|curry|tikka|nudler|noodle|ferdigrett|ready meal|bowl/;
+const CR_TABLE=[
+  [/fiskekak|fish ?cake|fiskebolle|fiskepudding|fish ?ball|fiskepinne|fish ?finger|fish ?stick|fiskeburger|fish ?burger/,150],
+  [/pølse|polse|sausage|wiener|frankfurter|salami|pepperoni|servelat|leverpostei|\bpate\b|pâté|kjøttpålegg|\bmorr|chorizo|spekepølse/,200],
+  [/kjøttbolle|kjøttkake|meatball|kebab|gyro|kjøttfarse/,250],
+  [/sild|herring|kipper|matjes/,800],
+  [/makrell|mackerel|sardin|ansjos|anchov|brisling/,450],
+  [/laks|salmon|ørret|orret|trout|røye/,450],
+  [/tunfisk|\btuna/,400],
+  [/rødspette|flyndre|plaice|\bsole\b/,200],
+  [/reke|shrimp|prawn|krabbe|\bcrab|hummer|lobster|blåskjell|mussel|kamskjell|scallop|skalldyr|blekksprut|squid/,30],
+  [/torsk|\bcod\b|\bsei\b|seifilet|pollock|\bhyse|haddock|\blyr\b|\blange\b|brosme|kveite|halibut|steinbit|breiflabb|monkfish|klippfisk|lutefisk|\bfisk|fish/,300],
+  [/svin|\bpork|skinke|\bham\b|bacon|kotelett|ribbe|svinenakke|pulled pork|\bflesk/,450],
+  [/storfe|\bokse|biff|beef|entrecote|entrecôte|kjøttdeig|karbonade|hamburger|burger|steak|indrefilet|ytrefilet|roastbiff|mørbrad|flatbiff|\bkalv|veal|grytekjøtt|høyrygg|tartar/,450],
+  [/\blam\b|lammekjøtt|lammes|lammel|\blamb|fårikål|\bfår\b|\bsau\b|mutton/,400],
+  [/\belg\b|elgkjøtt|hjort|reinsdyr|\bvilt|venison|moose|\bdeer|bison/,450],
+  [/kylling|chicken|kalkun|turkey|\bhøne|\band\b|andebryst|duck/,350],
+  [/kjøtt|\bmeat/,350],
+  [/melk|\bmilk|yoghurt|yogurt|\bskyr|kefir/,10]
+];
+/* mg creatine in `grams` of a food with this name */
+function crFor(name, grams){
+  const n=String(name||'').toLowerCase();
+  if(/kreatin|creatine/.test(n)) return (grams||0)*1000;           // supplement: label amount
+  if(CR_NONE.test(n)) return 0;
+  const hit=CR_TABLE.find(([re])=>re.test(n)); if(!hit) return 0;
+  return hit[1]*(CR_DISH.test(n)?0.4:1)*(grams||0)/100;              // mixed dishes: ~40 % meat/fish
+}
+function crIsSupp(e){ return /kreatin|creatine/i.test(e.name||''); }
+function entryCreatine(e){
+  if(e.unit==='serving'){
+    const r=(DB.food.recipes||[]).find(x=>x.name===e.name); if(!r) return 0;
+    const tot=(r.ingredients||[]).reduce((s,i)=>s+crFor(i.name,i.qty||0),0);
+    return tot/Math.max(1,r.servings||1)*(e.qty||0);
+  }
+  return crFor(e.name, e.qty||0);
+}
+function dayCreatine(day){ return dayEntries(day).reduce((s,e)=>s+entryCreatine(e),0); }
+function crShift(k,n){ const d=new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function crRow(day){
+  const mg=dayCreatine(day), goal=DB.food.crGoal||5, pct=Math.min(100,Math.round(mg/1000/Math.max(.1,goal)*100));
+  return `<div class="mbar" data-act="crsheet" style="cursor:pointer"><div class="mbar-h"><span>Creatine (est.) ›</span><span>${fmt(mg/1000,1)} / ${fmt(goal,1)} g</span></div>
+    <div class="mbar-t"><i class="cr" style="width:${pct}%"></i></div></div>`;
+}
+function creatineSheet(){
+  const day=foodDate||todayKey(), goal=DB.food.crGoal||5;
+  const rows=dayEntries(day).map(e=>({e,mg:entryCreatine(e)})).filter(x=>x.mg>0).sort((a,b)=>b.mg-a.mg);
+  const food=rows.filter(x=>!crIsSupp(x.e)).reduce((s,x)=>s+x.mg,0), supp=rows.filter(x=>crIsSupp(x.e)).reduce((s,x)=>s+x.mg,0), tot=food+supp;
+  let s7=0, n7=0; for(let i=0;i<7;i++){ const k=crShift(day,-i); if(dayEntries(k).length){ s7+=dayCreatine(k); n7++; } }
+  const pct=Math.min(100,Math.round(tot/1000/Math.max(.1,goal)*100));
+  const c=el(`<div><h3>Creatine</h3><p class="sh-sub">${esc(prettyDate(day))} · estimated</p>
+    <div class="card foodsum" style="margin:4px 0 12px">
+      <b class="kcalnum" style="font-size:26px">${fmt(tot/1000,1)}<span style="font-size:14px"> / ${fmt(goal,1)} g</span></b>
+      <div class="bar"><i class="cr" style="width:${pct}%"></i></div>
+      <p class="tiny muted" style="margin-top:6px">From food ${fmt(food/1000,1)} g · supplement ${fmt(supp/1000,1)} g${n7>1?` · ${n7}-day avg ${fmt(s7/n7/1000,1)} g/day`:''}</p>
+    </div>
+    <div class="sectitle" style="margin-top:4px">Sources</div>
+    ${rows.length?rows.map(({e,mg})=>`<div class="item" style="cursor:default"><div class="body"><b>${esc(e.name)}</b><span>${e.unit==='serving'?(+(+e.qty).toFixed(2))+' serving'+(e.qty===1?'':'s'):fmtK(e.qty)+' g'}${crIsSupp(e)?' · supplement':''}</span></div><b style="white-space:nowrap">${fmt(mg/1000,2)} g</b></div>`).join('')
+      :`<p class="empty">No meat, fish or creatine supplement logged this day.</p>`}
+    <div class="sectitle">Add supplement</div>
+    <div class="field"><label>Creatine monohydrate (g)</label><input type="number" id="crq" value="5" step="0.5" min="0.5" inputmode="decimal"></div>
+    <button class="btn primary full" data-act="craddsupp">Add to log</button>
+    <div class="field" style="margin-top:16px"><label>Daily target (g)</label><input type="number" id="crg" value="${goal}" step="0.5" min="0" inputmode="decimal"></div>
+    <button class="btn ghost full" data-act="crgoalsave">Save target</button>
+    <p class="tiny muted" style="margin-top:12px">Food databases don't list creatine, so it's estimated from the food name using typical values: about 6–10 g/kg in herring, ~4.5 g/kg in pork, beef, lamb, salmon and mackerel, ~3.5 g/kg in chicken and ~3 g/kg in cod and other white fish. Mixed dishes count about 40 % of that, dairy only traces and plant foods none. Recipes are counted from their ingredients. Treat it as a rough guide.</p>
+  </div>`);
+  openSheet(c);
+}
+
 function setWeight(day, kg){
   const w=DB.food.weights.find(x=>x.date===day);
   if(w) w.kg=kg; else { DB.food.weights.push({date:day,kg}); DB.food.weights.sort((a,b)=>a.date.localeCompare(b.date)); }
@@ -1841,6 +1918,7 @@ function viewFoodLog(){
         ${macroBar('Carbs',t.carbs,g.carbs,'c')}
         ${macroBar('Fat',t.fat,g.fat,'f')}
         ${macroBar('Fiber',t.fiber,g.fiber,'fi')}
+        ${crRow(day)}
       </div>
     </div>
     <button class="item" data-act="logweight">
@@ -3529,6 +3607,7 @@ function bind(){
     if(a==='back'){ if(openRecipe){ openRecipe=null; render(); return; } view='home'; render(); return; }
 
     /* ---- food: weight ---- */
+    if(a==='crsheet') return creatineSheet();
     if(a==='logweight') return weightSheet();
     if(a==='dosearch'){ doSearch(); return; }
     if(a==='reciplist'){
@@ -3756,6 +3835,17 @@ function bind(){
         const day=foodDate||todayKey();
         (DB.food.entries[day]=DB.food.entries[day]||[]).push(entry);
         save(); closeSheet(); view='foodlog'; render(); toast('Added'); return;
+      }
+      if(a==='craddsupp'){
+        const q=parseFloat(document.querySelector('#crq').value)||0; if(q<=0){ toast('Enter an amount'); return; }
+        const day=foodDate||todayKey(), tm=nowTime();
+        (DB.food.entries[day]=DB.food.entries[day]||[]).push({id:uid(), time:tm, meal:defaultMealFor(tm), name:'Creatine monohydrate', brand:'Supplement', source:'supplement',
+          kcal:0, protein:0, carbs:0, fat:0, fiber:0, qty:q, unit:'g', per100:{kcal:0,protein:0,carbs:0,fat:0,fiber:0}});
+        save(); closeSheet(); render(); toast(fmt(q,1)+' g creatine added'); return;
+      }
+      if(a==='crgoalsave'){
+        const g=parseFloat(document.querySelector('#crg').value); if(!(g>=0)){ toast('Enter a target'); return; }
+        DB.food.crGoal=g; save(); closeSheet(); render(); toast('Target saved'); return;
       }
       if(a==='dolog'){
         const r=(fResults||[]).find(x=>x.id===t.dataset.id); if(!r) return;
