@@ -124,7 +124,7 @@ nav.tabs button[aria-selected="true"]{color:var(--accent)}
 .tiny{font-size:12.5px}
 .sectitle{font-size:13px;font-weight:600;color:var(--muted);margin:20px 2px 8px;letter-spacing:.005em}
 .sectitle:first-child{margin-top:4px}
-input[type=text],input[type=number],input[type=date],select,textarea{
+input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{
   width:100%;background:var(--surface2);border:1px solid var(--line);border-radius:10px;
   padding:11px 12px;color:var(--text);font-size:16px}
 textarea{resize:vertical;min-height:64px;line-height:1.45}
@@ -3144,6 +3144,145 @@ function sessionSheet(id){
 /* ============================================================
    Menu + calculator + export/import
    ============================================================ */
+const CB_APP='rpe';
+function cbValid(o){ return !!o && (Array.isArray(o.workouts)||Array.isArray(o.blocks)); }
+async function cbSaveTest(){
+  const repo=document.querySelector('#cbrepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/+$/,'');
+  const token=document.querySelector('#cbtok').value.trim(), pass=document.querySelector('#cbpass').value;
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ toast('Repo must look like owner/name'); return; }
+  if(!token){ toast('Paste the access token'); return; }
+  const c=cbCfg(), passChanged=(c.pass||'')!==pass; Object.assign(c,{repo,token,pass});
+  if(passChanged) Object.values(c.apps||{}).forEach(x=>{ x.hash=''; }); cbSet(c);
+  try{
+    toast('Testing connection…');
+    const info=await cbGH('');
+    if(!info.private){ const c2=cbCfg(); c2.token=''; cbSet(c2); toast('⚠ That repo is PUBLIC – make it private first. Token not saved.'); return; }
+    if(info.permissions&&info.permissions.push===false) throw new Error('The token cannot write to this repo');
+    cbPatch({err:'',errAt:0});
+    toast('Connected ✓ Backing up…');
+    await cbBackup(true); toast('Backup saved ✓'); closeSheet();
+  }catch(e){ cbPatch({err:e.message,errAt:Date.now()}); toast(e.message); }
+}
+/* ============================================================
+   Cloud backup → private GitHub repo
+   Once a day (first time the app is opened that day, if data changed),
+   encrypted with AES-GCM (PBKDF2 key from your password), keeps 7 days.
+   Settings live under one key shared by all Vibe apps on this origin.
+   ============================================================ */
+const CB_KEY='vibe_cloud_backup', CB_KEEP_DAYS=7;
+function cbCfg(){ try{ return JSON.parse(localStorage.getItem(CB_KEY))||{}; }catch(e){ return {}; } }
+function cbSet(c){ try{ localStorage.setItem(CB_KEY, JSON.stringify(c)); }catch(e){} }
+function cbApp(c){ c.apps=c.apps||{}; return c.apps[CB_APP]=c.apps[CB_APP]||{}; }
+function cbPatch(p){ const c=cbCfg(); Object.assign(cbApp(c),p); cbSet(c); }
+const cbB64=bytes=>{ let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return btoa(s); };
+const cbUnB64=b=>Uint8Array.from(atob(b),ch=>ch.charCodeAt(0));
+function cbDay(k,n){ const d=new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+async function cbKeyFrom(pass,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function cbPack(obj,pass){
+  const head={vibeBackup:1,app:CB_APP,created:new Date().toISOString()};
+  if(!pass) return JSON.stringify({...head,data:obj});
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await cbKeyFrom(pass,salt),new TextEncoder().encode(JSON.stringify(obj))));
+  return JSON.stringify({...head,enc:{alg:'AES-GCM',kdf:'PBKDF2-SHA256',iter:250000,salt:cbB64(salt),iv:cbB64(iv)},data:cbB64(ct)});
+}
+async function cbUnpack(txt,pass){
+  const o=JSON.parse(txt); if(!o||!o.vibeBackup) throw new Error('Not a Vibe backup file');
+  if(!o.enc) return o.data;
+  if(!pass) throw new Error('This backup is encrypted – enter the password first');
+  try{ const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:cbUnB64(o.enc.iv)},await cbKeyFrom(pass,cbUnB64(o.enc.salt)),cbUnB64(o.data));
+    return JSON.parse(new TextDecoder().decode(pt)); }
+  catch(e){ throw new Error('Wrong password – could not decrypt'); }
+}
+async function cbHash(s){ return cbB64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))); }
+async function cbGH(path,opt={}){
+  const c=cbCfg(); if(!c.token||!c.repo) throw new Error('Cloud backup is not set up');
+  const r=await fetch(`https://api.github.com/repos/${c.repo}${path}`,{method:opt.method||'GET',body:opt.body,cache:'no-store',
+    headers:{Authorization:`Bearer ${c.token}`,Accept:opt.raw?'application/vnd.github.raw':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===404&&opt.allow404) return null;
+  if(!r.ok){ let m=''; try{ m=(await r.json()).message||''; }catch(e){}
+    if(r.status===401) m='token is invalid or expired'; else if(r.status===403&&!m) m='token lacks access'; else if(r.status===404) m='repo not found (check name and token access)';
+    throw new Error(`GitHub ${r.status}${m?': '+m:''}`); }
+  return opt.raw?r.text():(r.status===204?null:r.json());
+}
+async function cbList(){
+  const l=await cbGH(`/contents/${CB_APP}`,{allow404:true})||[];
+  return (Array.isArray(l)?l:[]).filter(f=>/^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name));
+}
+async function cbPrune(){
+  const l=await cbList(), keepFrom=cbDay(todayKey(),-(CB_KEEP_DAYS-1));
+  for(const f of l.slice(1)) if(f.name.slice(0,10)<keepFrom)
+    await cbGH(`/contents/${f.path}`,{method:'DELETE',body:JSON.stringify({message:`${CB_APP}: remove backup ${f.name.slice(0,10)}`,sha:f.sha})});
+}
+async function cbBackup(force){
+  const c=cbCfg(), a=cbApp(c), today=todayKey();
+  if(!force&&a.last===today) return 'skip';
+  if(typeof Store!=='undefined'&&Store.flush) await Store.flush(DB);
+  const plain=JSON.stringify(DB), h=await cbHash(plain+'|'+(c.pass?'e':'p'));
+  if(!force&&a.hash===h){ cbPatch({last:today,err:''}); await cbPrune(); return 'unchanged'; }
+  const path=`/contents/${CB_APP}/${today}.json`, body=await cbPack(DB,c.pass);
+  const ex=await cbGH(path,{allow404:true});
+  await cbGH(path,{method:'PUT',body:JSON.stringify({message:`${CB_APP}: backup ${today}`,content:cbB64(new TextEncoder().encode(body)),...(ex&&ex.sha?{sha:ex.sha}:{})})});
+  cbPatch({last:today,at:Date.now(),hash:h,err:'',size:body.length});
+  await cbPrune();
+  return 'ok';
+}
+function cbAuto(){
+  const c=cbCfg(), a=cbApp(c);
+  if(!c.token||!c.repo||cbAuto.busy||(navigator.onLine===false)) return;
+  if(a.last===todayKey()) return;
+  if(a.errAt&&Date.now()-a.errAt<60*60e3) return;           // back off an hour after an error
+  cbAuto.busy=true;
+  cbBackup(false).catch(e=>cbPatch({err:e.message,errAt:Date.now()})).finally(()=>{ cbAuto.busy=false; });
+}
+function cbStatusLine(){
+  const c=cbCfg(), a=cbApp(c);
+  if(!c.token||!c.repo) return 'Not set up';
+  if(a.err) return '⚠ '+a.err;
+  if(!a.at) return 'Set up · no backup yet';
+  const d=new Date(a.at), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return `Last backup ${prettyDate(k).toLowerCase()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function cloudSheet(){
+  const c=cbCfg(), a=cbApp(c);
+  const s=el(`<div><h3>Cloud backup</h3><p class="sh-sub">A daily${c.pass||!c.token?', encrypted':''} copy to your private GitHub repo. Keeps the last ${CB_KEEP_DAYS} days.</p>
+    <div class="card" style="margin:4px 0 12px;padding:12px 14px"><b style="font-size:14px">${esc(cbStatusLine())}</b>
+      ${a.err&&a.errAt?`<p class="tiny muted" style="margin-top:4px">Retries automatically. Check the token and repo below.</p>`:''}</div>
+    <div class="field"><label>Private repo (owner/name)</label><input type="text" id="cbrepo" value="${esc(c.repo||'')}" placeholder="jorq-spec/vibe-data" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div class="field"><label>Access token</label><input type="password" id="cbtok" value="${esc(c.token||'')}" placeholder="github_pat_…" autocomplete="off"></div>
+    <p class="tiny muted" style="margin:-4px 0 12px">Fine-grained token with access to this repo only, permission <b>Contents: Read and write</b>.</p>
+    <div class="field"><label>Encryption password</label><input type="password" id="cbpass" value="${esc(c.pass||'')}" placeholder="Something long you won't forget" autocomplete="new-password"></div>
+    <p class="tiny muted" style="margin:-4px 0 12px">Needed to restore. Store it somewhere safe – without it the backups can't be opened. Leave empty to skip encryption (not recommended).</p>
+    <button class="btn primary full" data-act="cbsave">Save &amp; test</button>
+    <button class="btn full" data-act="cbnow" style="margin-top:8px">Back up now</button>
+    <button class="btn ghost full" data-act="cbrestore" style="margin-top:8px">Restore from cloud…</button>
+    ${c.token?`<button class="btn danger full" data-act="cboff" style="margin-top:8px">Turn off on this phone</button>`:''}
+    <p class="tiny muted" style="margin-top:12px">Settings are shared with your other Vibe apps on this phone. Backups run the first time you open the app each day, only if something changed.</p>
+  </div>`);
+  openSheet(s);
+}
+async function cloudRestoreSheet(){
+  const s=el(`<div><h3>Restore from cloud</h3><p class="sh-sub">Pick a backup. It replaces everything in this app on this phone.</p><div id="cblist"><p class="empty">Loading…</p></div></div>`);
+  openSheet(s);
+  try{
+    const l=await cbList(), box=document.querySelector('#cblist'); if(!box) return;
+    box.innerHTML=l.length?l.map(f=>`<button class="item" data-act="cbpick" data-path="${esc(f.path)}"><div class="body"><b>${esc(prettyDate(f.name.slice(0,10)))}</b><span>${f.name.slice(0,10)} · ${Math.max(1,Math.round(f.size/1024))} KB</span></div><span class="chev">${ICON.chev}</span></button>`).join('')
+      :'<p class="empty">No backups found yet.</p>';
+  }catch(e){ const box=document.querySelector('#cblist'); if(box) box.innerHTML=`<p class="empty" style="color:var(--warn)">${esc(e.message)}</p>`; }
+}
+async function cbRestore(path){
+  try{
+    toast('Downloading…');
+    const txt=await cbGH(`/contents/${path}`,{raw:true}), obj=await cbUnpack(txt,cbCfg().pass);
+    if(!cbValid(obj)) throw new Error('The backup does not look like data from this app');
+    confirmSheet('Restore this backup?',`Everything in this app on this phone is replaced with the backup from ${prettyDate(path.split('/').pop().slice(0,10)).toLowerCase()}.`,'Restore',async()=>{
+      DB=obj; await Store.flush(obj); cbPatch({hash:'',last:''}); location.reload();
+    });
+  }catch(e){ toast(e.message); }
+}
+
 function menuSheet(){
   const c=el(`<div>
     <h3>Menu</h3><p class="sh-sub">Tools and your data.</p>
@@ -3151,6 +3290,7 @@ function menuSheet(){
     <button class="item" data-act="export"><div class="body"><b>Export to Excel</b><span>Log sheet and template layout in one file</span></div><span class="chev">${ICON.chev}</span></button>
     <button class="item" data-act="import"><div class="body"><b>Import a file</b><span>Your Excel template, CSV or JSON</span></div><span class="chev">${ICON.chev}</span></button>
     <button class="item" data-act="exportjson"><div class="body"><b>Backup as JSON</b><span>Exact copy, restores everything</span></div><span class="chev">${ICON.chev}</span></button>
+    <button class="item" data-act="cloudbk"><div class="body"><b>Cloud backup</b><span>${esc(cbStatusLine())}</span></div><span class="chev">${ICON.chev}</span></button>
     <hr class="sep">
     <div class="field"><label>Default sets on new exercises</label>
       <input type="number" min="1" max="16" value="${DB.settings.defaultSets||3}" data-sf="defaultSets"></div>
@@ -3979,6 +4119,12 @@ function bind(){
       if(a==='calc'){ closeSheet(); return calcSheet(); }
       if(a==='export') return doExport();
       if(a==='exportjson') return doExportJson();
+      if(a==='cloudbk'){ closeSheet(); return cloudSheet(); }
+      if(a==='cbsave'){ cbSaveTest(); return; }
+      if(a==='cbnow'){ toast('Backing up…'); cbBackup(true).then(()=>{ toast('Backup saved ✓'); closeSheet(); }).catch(e=>{ cbPatch({err:e.message,errAt:Date.now()}); toast(e.message); }); return; }
+      if(a==='cbrestore'){ closeSheet(); return cloudRestoreSheet(); }
+      if(a==='cbpick') return cbRestore(t.dataset.path);
+      if(a==='cboff') return confirmSheet('Turn off cloud backup?','The token is removed from this phone. Backups already in GitHub are kept.','Turn off',()=>{ const c=cbCfg(); c.token=''; cbSet(c); toast('Cloud backup off'); });
       if(a==='import'){ closeSheet(); return importSheet(); }
       if(a==='reset') return confirmSheet('Erase everything?','All workouts, sessions and plans on this device will be deleted. Export a backup first if you want to keep them.','Erase',()=>{
         DB=seed(); save(); closeSheet(); view='today'; render(); toast('Deleted'); }, true);
@@ -4612,6 +4758,8 @@ document.body.addEventListener('keydown', e=>{
   mode = ['food','extra'].includes(DB.settings.appMode) ? DB.settings.appMode : 'trening';
   if(mode==='food') view='foodlog';
   ensureExtra(); bindExtra();
+  setTimeout(cbAuto,4000);
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(cbAuto,1500); });
   if(mode==='extra') view='xtoday';
   if(wasOldShape) Store.flush(DB);
   applyTheme();
