@@ -1983,6 +1983,7 @@ function menuSheet(){
     <button class="btn full" style="margin-bottom:8px" data-m="watch">Vaktliste og varsler (${DB.secs.filter(s=>s.alerts&&s.alerts.length).length})</button>
     <button class="btn full" style="margin-bottom:8px" data-m="import">Importer fra fil (KLP m.fl.)</button>
     <button class="btn full" style="margin-bottom:8px" data-m="backup">Last ned backup</button>
+    <button class="btn full" style="margin-bottom:8px" onclick="closeSheet();cbOpen()">☁ Skybackup · ${window.cbStatusHTML?cbStatusHTML():''}</button>
     <label class="btn full" style="margin-bottom:8px">Gjenopprett fra fil<input type="file" id="imp" accept=".json,application/json" hidden></label>
     <button class="btn full" style="margin-bottom:8px" data-m="csv">Eksporter transaksjoner (CSV)</button>
     ${!DB.tx.length?'<button class="btn full" style="margin-bottom:8px" data-m="ex">Legg inn eksempeldata</button>':''}
@@ -2157,6 +2158,219 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeSheet(); });
 applyTheme(); render();
 try{ if('serviceWorker' in navigator && location.protocol==='https:' && 'Notification' in window && Notification.permission==='granted') navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
 setTimeout(()=>autoRefresh(),400);
+</script>
+<script>
+window.VCB={app:'portefolje',lang:'no',get:()=>DB,flush:()=>{ try{ localStorage.setItem(KEY,JSON.stringify(DB)); }catch(e){} },put:o=>{ DB=o; localStorage.setItem('portefolje_v1',JSON.stringify(o)); },valid:o=>!!o&&Array.isArray(o.tx)&&Array.isArray(o.secs),skip:()=>DEMO};
+/* ============================================================
+   Vibe cloud backup (generic). Needs window.VCB = {app, lang, get, flush, put, valid, skip?}
+   Daily backup to a private GitHub repo: gzip → AES-GCM (PBKDF2 from password)
+   → <app>/YYYY-MM-DD.json. Keeps 7 days, and resets the repo history weekly
+   so deleted backups are really gone and the repo stays small.
+   Settings are shared by every Vibe app on this origin.
+   ============================================================ */
+(function(){
+const K='vibe_cloud_backup', KEEP=7, SQUASH_MS=7*864e5;
+const T={
+ en:{title:'Cloud backup',sub:'A daily, encrypted copy to your private GitHub repo. Keeps the last 7 days.',repo:'Private repo (owner/name)',tok:'Access token',tokHint:'Fine-grained token with access to this repo only, permission <b>Contents: Read and write</b>.',pass:'Encryption password',passHint:"Needed to restore. Keep it somewhere safe – without it the backups can't be opened. Leave empty to skip encryption (not recommended).",save:'Save & test',now:'Back up now',restore:'Restore from cloud…',off:'Turn off on this phone',foot:'Settings are shared with your other Vibe apps on this phone. A backup is taken the first time you open the app each day, only if something changed.',notSet:'Not set up',noYet:'Set up · no backup yet',last:'Last backup',back:'‹ Back',pick:'Pick a backup. It replaces everything in this app on this phone.',loading:'Loading…',none:'No backups yet.',confirmRestore:d=>`Replace everything in this app with the backup from ${d}?`,offQ:'Turn off cloud backup on this phone? Backups already in GitHub are kept.',demo:'Not available in demo mode.',testing:'Testing connection…',pub:'⚠ That repo is PUBLIC – make it private first. Token not saved.',noWrite:'The token cannot write to this repo',ok:'Connected ✓ Backing up…',saved:'Backup saved ✓',same:'Already up to date ✓',backing:'Backing up…',repoFmt:'Repo must look like owner/name',needTok:'Paste the access token',dl:'Downloading…',offd:'Cloud backup off',bad:'The backup does not look like data from this app',wrongPw:'Wrong password – could not decrypt',needPw:'This backup is encrypted – enter the password first',notVibe:'Not a Vibe backup file',notSetup:'Cloud backup is not set up',retry:'Retries automatically. Check the token and repo.',invalid:'token is invalid or expired',noAccess:'token lacks access',nf:'repo not found (check name and token access)',loc:'en-GB'},
+ no:{title:'Skybackup',sub:'En daglig, kryptert kopi til ditt private GitHub-repo. Beholder de siste 7 dagene.',repo:'Privat repo (eier/navn)',tok:'Tilgangsnøkkel (token)',tokHint:'Fine-grained token med tilgang bare til dette repoet, tillatelse <b>Contents: Read and write</b>.',pass:'Krypteringspassord',passHint:'Trengs for å gjenopprette. Ta vare på det – uten det kan backupene ikke åpnes. La stå tomt for å droppe kryptering (anbefales ikke).',save:'Lagre og test',now:'Ta backup nå',restore:'Gjenopprett fra skyen…',off:'Slå av på denne telefonen',foot:'Innstillingene deles med de andre Vibe-appene på telefonen. Backup tas første gang du åpner appen hver dag, bare hvis noe er endret.',notSet:'Ikke satt opp',noYet:'Satt opp · ingen backup ennå',last:'Siste backup',back:'‹ Tilbake',pick:'Velg en backup. Den erstatter alt i denne appen på denne telefonen.',loading:'Henter…',none:'Ingen backuper ennå.',confirmRestore:d=>`Erstatte alt i appen med backupen fra ${d}?`,offQ:'Slå av skybackup på denne telefonen? Backupene som ligger i GitHub beholdes.',demo:'Ikke tilgjengelig i demomodus.',testing:'Tester tilkoblingen…',pub:'⚠ Repoet er OFFENTLIG – gjør det privat først. Nøkkelen ble ikke lagret.',noWrite:'Nøkkelen kan ikke skrive til dette repoet',ok:'Tilkoblet ✓ Tar backup…',saved:'Backup lagret ✓',same:'Allerede oppdatert ✓',backing:'Tar backup…',repoFmt:'Repo må skrives som eier/navn',needTok:'Lim inn tilgangsnøkkelen',dl:'Laster ned…',offd:'Skybackup slått av',bad:'Backupen ser ikke ut til å være fra denne appen',wrongPw:'Feil passord – kunne ikke dekryptere',needPw:'Backupen er kryptert – skriv inn passordet først',notVibe:'Ikke en Vibe-backupfil',notSetup:'Skybackup er ikke satt opp',retry:'Prøver igjen automatisk. Sjekk nøkkel og repo.',invalid:'nøkkelen er ugyldig eller utløpt',noAccess:'nøkkelen mangler tilgang',nf:'fant ikke repoet (sjekk navn og nøkkelens tilgang)',loc:'nb-NO'}};
+const L=()=>T[((typeof VCB.lang==='function')?VCB.lang():VCB.lang)==='en'?'en':'no'];
+const A=()=>VCB.app;
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today=()=>dkey(new Date());
+const shift=(k,n)=>{ const d=new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return dkey(d); };
+function cfg(){ try{ return JSON.parse(localStorage.getItem(K))||{}; }catch(e){ return {}; } }
+function setCfg(c){ try{ localStorage.setItem(K,JSON.stringify(c)); }catch(e){} }
+function appCfg(c){ c.apps=c.apps||{}; return c.apps[A()]=c.apps[A()]||{}; }
+function patch(p){ const c=cfg(); Object.assign(appCfg(c),p); setCfg(c); }
+const b64=bytes=>{ let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return btoa(s); };
+const unb64=b=>Uint8Array.from(atob(b),ch=>ch.charCodeAt(0));
+async function gz(bytes){ if(typeof CompressionStream==='undefined') return null; return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); }
+async function gunz(bytes){ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+async function keyFrom(pass,salt){ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); }
+async function pack(obj,pass){
+  const head={vibeBackup:2,app:A(),created:new Date().toISOString()};
+  let bytes=new TextEncoder().encode(JSON.stringify(obj)); const z=await gz(bytes); if(z){ bytes=z; head.z='gzip'; }
+  if(!pass) return JSON.stringify(head.z?{...head,data:b64(bytes)}:{...head,data:obj});
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFrom(pass,salt),bytes));
+  return JSON.stringify({...head,enc:{alg:'AES-GCM',kdf:'PBKDF2-SHA256',iter:250000,salt:b64(salt),iv:b64(iv)},data:b64(ct)});
+}
+async function unpack(txt,pass){
+  const t=L(); let o; try{ o=JSON.parse(txt); }catch(e){ throw new Error(t.notVibe); } if(!o||!o.vibeBackup) throw new Error(t.notVibe);
+  let bytes;
+  if(o.enc){ if(!pass) throw new Error(t.needPw);
+    try{ bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.enc.iv)},await keyFrom(pass,unb64(o.enc.salt)),unb64(o.data))); }
+    catch(e){ throw new Error(t.wrongPw); } }
+  else if(o.z) bytes=unb64(o.data); else return o.data;
+  if(o.z) bytes=await gunz(bytes);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function hash(s){ return b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))); }
+async function gh(path,opt={}){
+  const c=cfg(), t=L(); if(!c.token||!c.repo) throw new Error(t.notSetup);
+  const r=await fetch(`https://api.github.com/repos/${c.repo}${path}`,{method:opt.method||'GET',body:opt.body,cache:'no-store',
+    headers:{Authorization:`Bearer ${c.token}`,Accept:opt.raw?'application/vnd.github.raw':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===404&&opt.allow404) return null;
+  if(!r.ok){ let m=''; try{ m=(await r.json()).message||''; }catch(e){}
+    if(r.status===401) m=t.invalid; else if(r.status===403&&!m) m=t.noAccess; else if(r.status===404) m=t.nf;
+    throw new Error(`GitHub ${r.status}${m?': '+m:''}`); }
+  return opt.raw?r.text():(r.status===204?null:r.json());
+}
+async function list(){ const l=await gh(`/contents/${A()}`,{allow404:true})||[];
+  return (Array.isArray(l)?l:[]).filter(f=>/^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name)); }
+async function prune(){ const l=await list(), from=shift(today(),-(KEEP-1));
+  for(const f of l.slice(1)) if(f.name.slice(0,10)<from)
+    await gh(`/contents/${f.path}`,{method:'DELETE',body:JSON.stringify({message:`${A()}: remove ${f.name.slice(0,10)}`,sha:f.sha})}); }
+async function squash(force){       // one commit with today's files, no history
+  const c=cfg(); if(!force&&c.squashAt&&Date.now()-c.squashAt<SQUASH_MS) return;
+  const info=await gh(''), br=info.default_branch||'main';
+  const ref=await gh(`/git/ref/heads/${br}`), head=await gh(`/git/commits/${ref.object.sha}`);
+  if(head.parents&&head.parents.length){
+    const nc=await gh('/git/commits',{method:'POST',body:JSON.stringify({message:'Backups (history reset)',tree:head.tree.sha,parents:[]})});
+    await gh(`/git/refs/heads/${br}`,{method:'PATCH',body:JSON.stringify({sha:nc.sha,force:true})});
+  }
+  const c2=cfg(); c2.squashAt=Date.now(); setCfg(c2);
+}
+async function backup(force){
+  if(VCB.skip&&VCB.skip()) return 'skip';
+  const c=cfg(), a=appCfg(c), d=today();
+  if(!force&&a.last===d) return 'skip';
+  if(VCB.flush) await VCB.flush();
+  const data=VCB.get(); if(!data) return 'skip';
+  const plain=JSON.stringify(data), h=await hash(plain+'|'+(c.pass?'e':'p')+'|z');
+  if(!force&&a.hash===h){ patch({last:d,err:''}); await prune(); try{ await squash(); }catch(e){} return 'same'; }
+  const path=`/contents/${A()}/${d}.json`, body=await pack(data,c.pass);
+  const ex=await gh(path,{allow404:true});
+  await gh(path,{method:'PUT',body:JSON.stringify({message:`${A()}: backup ${d}`,content:b64(new TextEncoder().encode(body)),...(ex&&ex.sha?{sha:ex.sha}:{})})});
+  patch({last:d,at:Date.now(),hash:h,err:'',size:body.length});
+  await prune();
+  try{ await squash(); }catch(e){}
+  return 'ok';
+}
+let busy=false;
+function auto(){
+  if(VCB.skip&&VCB.skip()) return;
+  const c=cfg(), a=appCfg(c);
+  if(!c.token||!c.repo||busy||navigator.onLine===false||!VCB.get()) return;
+  if(a.last===today()) return;
+  if(a.errAt&&Date.now()-a.errAt<60*60e3) return;
+  busy=true; backup(false).catch(e=>patch({err:e.message,errAt:Date.now()})).finally(()=>{ busy=false; });
+}
+function statusText(){
+  const c=cfg(), a=appCfg(c), t=L();
+  if(VCB.skip&&VCB.skip()) return t.demo;
+  if(!c.token||!c.repo) return t.notSet;
+  if(a.err) return '⚠ '+a.err;
+  if(!a.at) return t.noYet;
+  const d=new Date(a.at), k=dkey(d), y=shift(today(),-1);
+  const day=k===today()?(t===T.en?'today':'i dag'):k===y?(t===T.en?'yesterday':'i går'):d.toLocaleDateString(t.loc,{day:'numeric',month:'short'});
+  return `${t.last} ${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+/* ---------- UI (self-contained) ---------- */
+const CSS=`.vcb-back{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.vcb-box{background:var(--vbg);color:var(--vfg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(22px + env(safe-area-inset-bottom));font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+.vcb-box *{box-sizing:border-box}
+.vcb-h{display:flex;justify-content:space-between;align-items:center;gap:10px}.vcb-h h3{margin:0;font-size:19px}
+.vcb-x{border:0;background:var(--vli);color:var(--vfg);width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex:none}
+.vcb-sub{color:var(--vmu);font-size:13.5px;margin:6px 0 12px}
+.vcb-st{border:1px solid var(--vli);border-radius:12px;padding:11px 13px;font-weight:650;font-size:14px;margin-bottom:14px}
+.vcb-st.err{border-color:rgba(229,83,75,.6);color:#e5534b}
+.vcb-l{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
+.vcb-i{width:100%;border:1px solid var(--vli);background:var(--vfi);color:var(--vfg);font:inherit;font-size:16px;padding:11px 12px;border-radius:11px;outline:none;margin:0 0 6px}
+.vcb-i:focus{border-color:var(--vac)}
+.vcb-hint{color:var(--vmu);font-size:12px;margin:0 0 12px}
+.vcb-b{display:block;width:100%;border:1px solid var(--vli);background:transparent;color:var(--vfg);font:inherit;font-weight:650;font-size:15px;padding:12px;border-radius:12px;cursor:pointer;margin-top:8px}
+.vcb-b.p{background:var(--vac);border-color:var(--vac);color:#fff}.vcb-b.d{color:#e5534b;border-color:rgba(229,83,75,.45)}.vcb-b:disabled{opacity:.45}
+.vcb-it{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--vli);background:transparent;color:var(--vfg);font:inherit;padding:12px 13px;border-radius:12px;margin-top:8px;cursor:pointer}
+.vcb-it span{color:var(--vmu);font-size:12.5px}
+.vcb-empty{color:var(--vmu);text-align:center;padding:16px 0}
+.vcb-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16191d;color:#fff;padding:10px 16px;border-radius:12px;font:14px/1.35 -apple-system,Roboto,sans-serif;z-index:9999;max-width:90vw;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.vcb-toast.on{opacity:1}`;
+function css(){ if(document.getElementById('vcb-css')) return; const s=document.createElement('style'); s.id='vcb-css'; s.textContent=CSS; document.head.appendChild(s); }
+function pal(){
+  const rgb=el=>{ const m=(getComputedStyle(el).backgroundColor||'').match(/[\d.]+/g); return m&&(m.length<4||+m[3]>0)?m.map(Number):null; };
+  const c=rgb(document.body)||rgb(document.documentElement);
+  const dark=c?(0.299*c[0]+0.587*c[1]+0.114*c[2])<128:matchMedia('(prefers-color-scheme: dark)').matches;
+  const cs=getComputedStyle(document.documentElement);
+  const acc=(cs.getPropertyValue('--accent')||cs.getPropertyValue('--acc')||'').trim()||'#0E7C86';
+  return dark?{bg:'#1c2127',fg:'#eef1f4',mu:'#9aa3ad',li:'#333b45',fi:'#13171c',ac:acc}:{bg:'#ffffff',fg:'#1a1d21',mu:'#6b7280',li:'#e2e5ea',fi:'#f6f7f9',ac:acc};
+}
+function toast(msg){ let el=document.querySelector('.vcb-toast'); if(!el){ el=document.createElement('div'); el.className='vcb-toast'; document.body.appendChild(el); }
+  el.textContent=msg; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2600); }
+let back=null;
+function close(){ if(back){ back.remove(); back=null; } }
+function shell(html){ css(); close(); const p=pal();
+  back=document.createElement('div'); back.className='vcb-back';
+  back.innerHTML=`<div class="vcb-box" role="dialog" style="--vbg:${p.bg};--vfg:${p.fg};--vmu:${p.mu};--vli:${p.li};--vfi:${p.fi};--vac:${p.ac}">${html}</div>`;
+  back.addEventListener('click',e=>{ if(e.target===back) return close(); const b=e.target.closest('[data-v]'); if(b) act(b.dataset.v,b); });
+  document.body.appendChild(back); }
+function mainView(){
+  const c=cfg(), a=appCfg(c), t=L(), demo=VCB.skip&&VCB.skip();
+  shell(`<div class="vcb-h"><h3>☁ ${t.title}</h3><button class="vcb-x" data-v="close" aria-label="×">✕</button></div>
+    <p class="vcb-sub">${t.sub}</p>
+    <div class="vcb-st ${a.err||demo?'err':''}">${esc(statusText())}${a.err?`<div style="font-weight:400;font-size:12px;margin-top:3px">${t.retry}</div>`:''}</div>
+    <label class="vcb-l">${t.repo}</label><input class="vcb-i" id="vcb-repo" value="${esc(c.repo||'')}" placeholder="jorq-spec/vibe-data" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label class="vcb-l">${t.tok}</label><input class="vcb-i" id="vcb-tok" type="password" value="${esc(c.token||'')}" placeholder="github_pat_…" autocomplete="off">
+    <p class="vcb-hint">${t.tokHint}</p>
+    <label class="vcb-l">${t.pass}</label><input class="vcb-i" id="vcb-pass" type="password" value="${esc(c.pass||'')}" autocomplete="new-password">
+    <p class="vcb-hint">${t.passHint}</p>
+    <button class="vcb-b p" data-v="save" ${demo?'disabled':''}>${t.save}</button>
+    <button class="vcb-b" data-v="now" ${demo||!c.token?'disabled':''}>${t.now}</button>
+    <button class="vcb-b" data-v="restore" ${demo||!c.token?'disabled':''}>${t.restore}</button>
+    ${c.token?`<button class="vcb-b d" data-v="off">${t.off}</button>`:''}
+    <p class="vcb-hint" style="margin:14px 0 0">${t.foot}</p>`);
+}
+async function restoreView(){
+  const t=L();
+  shell(`<div class="vcb-h"><button class="vcb-x" data-v="main" style="width:auto;padding:0 12px;border-radius:17px">${t.back}</button><button class="vcb-x" data-v="close">✕</button></div>
+    <h3 style="margin:12px 0 4px;font-size:19px">${t.restore.replace('…','')}</h3><p class="vcb-sub">${t.pick}</p><div id="vcb-list"><p class="vcb-empty">${t.loading}</p></div>`);
+  try{ const l=await list(), box=document.getElementById('vcb-list'); if(!box) return;
+    box.innerHTML=l.length?l.map(f=>{ const d=new Date(f.name.slice(0,10)+'T12:00:00');
+      return `<button class="vcb-it" data-v="pick" data-p="${esc(f.path)}"><div><b>${esc(d.toLocaleDateString(t.loc,{weekday:'long',day:'numeric',month:'long'}))}</b><br><span>${f.name.slice(0,10)} · ${Math.max(1,Math.round(f.size/1024))} KB</span></div><b>›</b></button>`; }).join('')
+      :`<p class="vcb-empty">${t.none}</p>`;
+  }catch(e){ const box=document.getElementById('vcb-list'); if(box) box.innerHTML=`<p class="vcb-empty" style="color:#e5534b">${esc(e.message)}</p>`; }
+}
+async function act(v,el){
+  const t=L();
+  if(v==='close') return close();
+  if(v==='main') return mainView();
+  if(v==='save'){
+    const repo=document.getElementById('vcb-repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/+$/,'');
+    const token=document.getElementById('vcb-tok').value.trim(), pass=document.getElementById('vcb-pass').value;
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)) return toast(t.repoFmt);
+    if(!token) return toast(t.needTok);
+    const c=cfg(), changed=(c.pass||'')!==pass; Object.assign(c,{repo,token,pass}); if(changed) Object.values(c.apps||{}).forEach(x=>{ x.hash=''; }); setCfg(c);
+    el.disabled=true;
+    try{ toast(t.testing); const info=await gh('');
+      if(!info.private){ const c2=cfg(); c2.token=''; setCfg(c2); el.disabled=false; return toast(t.pub); }
+      if(info.permissions&&info.permissions.push===false) throw new Error(t.noWrite);
+      patch({err:'',errAt:0}); toast(t.ok); const r=await backup(true); toast(r==='ok'?t.saved:t.same); close();
+    }catch(e){ patch({err:e.message,errAt:Date.now()}); toast(e.message); el.disabled=false; }
+    return;
+  }
+  if(v==='now'){ el.disabled=true; toast(t.backing);
+    try{ const r=await backup(true); toast(r==='ok'?t.saved:t.same); close(); }catch(e){ patch({err:e.message,errAt:Date.now()}); toast(e.message); el.disabled=false; } return; }
+  if(v==='restore') return restoreView();
+  if(v==='off'){ if(!confirm(t.offQ)) return; const c=cfg(); c.token=''; setCfg(c); toast(t.offd); return mainView(); }
+  if(v==='pick'){
+    const path=el.dataset.p, d=new Date(path.split('/').pop().slice(0,10)+'T12:00:00').toLocaleDateString(t.loc,{weekday:'long',day:'numeric',month:'long'});
+    try{ toast(t.dl); const obj=await unpack(await gh(`/contents/${path}`,{raw:true}),cfg().pass);
+      if(!VCB.valid(obj)) throw new Error(t.bad);
+      if(!confirm(t.confirmRestore(d))) return;
+      await VCB.put(obj); patch({hash:'',last:''}); location.reload();
+    }catch(e){ toast(e.message); }
+  }
+}
+window.cbOpen=()=>mainView();
+window.cbStatusHTML=()=>esc(statusText());
+window.cbInit=()=>{ setTimeout(auto,4000); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(auto,1500); }); };
+window.cbBackupNow=force=>backup(!!force);
+})();
+
+cbInit();
 </script>
 </body>
 </html>
