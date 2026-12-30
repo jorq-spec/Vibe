@@ -1109,7 +1109,8 @@ function calDaySheet(k){
 function parseCsv(text){
   text=text.replace(/^﻿/,'');
   const first=text.split(/\r?\n/)[0]||'';
-  const delim=(first.split(';').length>first.split(',').length)?';':',';
+  const nT=first.split('\t').length, nS=first.split(';').length, nC=first.split(',').length;
+  const delim=(nT>1&&nT>=nS&&nT>=nC)?'\t':(nS>nC?';':',');
   const rows=[]; let row=[], f='', q=false;
   for(let i=0;i<text.length;i++){ const c=text[i];
     if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
@@ -1151,14 +1152,119 @@ function readFundCsv(text){
   return {rows:out, skipped};
 }
 
+/* Read a bank/fund export whatever its encoding: UTF-16 (with or without BOM),
+   UTF-8, or Windows-1252 (Excel on Windows). */
+async function readTextFile(f){
+  const b=new Uint8Array(await f.arrayBuffer());
+  if(b[0]===0xFF&&b[1]===0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if(b[0]===0xFE&&b[1]===0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  let z0=0,z1=0; for(let i=0;i<Math.min(b.length,400);i+=2){ if(b[i]===0) z0++; if(b[i+1]===0) z1++; }
+  if(z1>40&&z1>z0*3) return new TextDecoder('utf-16le').decode(b);
+  if(z0>40&&z0>z1*3) return new TextDecoder('utf-16be').decode(b);
+  try{ return new TextDecoder('utf-8',{fatal:true}).decode(b); }catch(e){ return new TextDecoder('windows-1252').decode(b); }
+}
+/* ============================================================
+   Nordea trade export (aksjehandler): Ordrenummer, Kjøp / Salg, Navn, ISIN, Symbol,
+   Børs, Handelsdato, Antall, Kurs, Valuta, Valutakurs, Kurtasje, Andre kostnader,
+   Handelsbeløp, Depot … Several headers repeat (Valuta, Markedsverdi, Handelsbeløp).
+   ============================================================ */
+function isNordeaCsv(text){ const h=(parseCsv(text)[0]||[]).map(x=>x.trim().toLowerCase()).join('|');
+  return /kj(ø|o)p ?\/ ?salg/.test(h)||(/\bsymbol\b/.test(h)&&/b(ø|o)rs/.test(h)&&/kurtasje/.test(h)); }
+function nordeaTicker(sym,ex,cur){
+  const t=String(sym||'').trim().toUpperCase().replace(/\s+/g,'-'); if(!t) return '';
+  if(t.includes('.')) return t;
+  const e=String(ex||'').toLowerCase();
+  const suf=/helsinki|helsingfors/.test(e)?'.HE':/xetra|frankfurt|tysk|germany/.test(e)?'.DE':/paris/.test(e)?'.PA':/amsterdam/.test(e)?'.AS':/br(u|ü)ssel/.test(e)?'.BR':
+    /mil(a|a)no?/.test(e)?'.MI':/madrid/.test(e)?'.MC':/toronto/.test(e)?'.TO':/z(u|ü)rich|swiss|six/.test(e)?'.SW':/wien|vienna/.test(e)?'.VI':/lisboa|lisbon/.test(e)?'.LS':'';
+  if(suf) return t+suf;
+  if(/stockholm/.test(e)&&cur!=='SEK') return t+'.ST';
+  if(/oslo/.test(e)&&cur!=='NOK') return t+'.OL';
+  if(/k(ø|o)benhavn|copenhagen/.test(e)&&cur!=='DKK') return t+'.CO';
+  return t;
+}
+function readNordeaCsv(text){
+  const rows=parseCsv(text); if(rows.length<2) throw new Error('Fila er tom');
+  const H=rows[0].map(h=>h.trim().toLowerCase().replace(/\s+/g,' '));
+  const all=(...n)=>H.map((h,i)=>n.some(x=>h===x||h.startsWith(x))?i:-1).filter(i=>i>=0);
+  const one=(...n)=>{ const a=all(...n); return a.length?a[0]:-1; };
+  const c={ord:one('ordrenummer','ordrenr','ordre'), side:one('kjøp / salg','kjøp/salg','kjop / salg','kjop/salg','transaksjonstype'), name:one('navn','verdipapir'),
+    isin:one('isin'), sym:one('symbol','ticker'), ex:one('børs','bors','marked'), date:one('handelsdato','dato'), qty:one('antall'), price:one('kurs'),
+    fx:one('valutakurs'), fee:all('kurtasje'), other:all('andre kost'), amount:all('handelsbeløp','handelsbelop'), depot:one('depot')};
+  if(c.side<0||c.qty<0||c.price<0||c.date<0) throw new Error('Kjente ikke igjen Nordea-kolonnene. Forventet bl.a. Kjøp / Salg, Antall, Kurs og Handelsdato.');
+  const curAfter=i=>H.findIndex((h,k)=>k>i&&h==='valuta');
+  const curCol=curAfter(c.price);
+  const out=[], skipped=[];
+  rows.slice(1).forEach((r,i)=>{
+    const side=(r[c.side]||'').trim(), kind=/^(kj(ø|o)p|buy)/i.test(side)?'buy':/^(salg|sell)/i.test(side)?'sell':null;
+    const date=parseAnyDate(r[c.date]), qty=numNo(r[c.qty]), price=numNo(r[c.price]);
+    if(!kind||!date){ skipped.push(`Linje ${i+2}: «${side||'?'}» ${r[c.date]||''}`); return; }
+    if(!(qty>0)||!(price>0)){ skipped.push(`Linje ${i+2}: mangler antall eller kurs`); return; }
+    const cur=((curCol>=0?r[curCol]:'')||'NOK').trim().toUpperCase()||'NOK';
+    let fx=cur==='NOK'?1:numNo(r[c.fx]); if(!(fx>0)) fx=0;
+    let fee=0; [...c.fee,...c.other].forEach(k=>{ const v=numNo(r[k]); if(!(v>0)) return;
+      const fc=((curAfter(k)>=0?r[curAfter(k)]:'')||'NOK').trim().toUpperCase()||'NOK';
+      fee+= fc==='NOK'?v:(fc===cur&&fx>0?v*fx:v); });
+    let amount=NaN; for(const k of c.amount.slice().reverse()){ const v=numNo(r[k]); if(v>0){ amount=v; break; } }
+    const ref=c.ord>=0?(r[c.ord]||'').trim():'';
+    out.push({ref:/\d/.test(ref)?ref:'', kind, name:(r[c.name]||'').trim()||(r[c.sym]||'').trim(), isin:(c.isin>=0?r[c.isin]:'').trim().toUpperCase(),
+      sym:(c.sym>=0?r[c.sym]:'').trim(), ex:(c.ex>=0?r[c.ex]:'').trim(), date, qty, price, cur, fx, fee:Math.round(fee*100)/100, amount,
+      depot:(c.depot>=0?r[c.depot]:'').trim()});
+  });
+  out.forEach(r=>{ r.ticker=nordeaTicker(r.sym,r.ex,r.cur); });
+  return {rows:out, skipped, kind:'stock'};
+}
+function importPreviewStocks(sh, parsed, fname){
+  const R=parsed.rows;
+  const findSec=r=>DB.secs.find(s=>!isFund(s)&&((r.isin&&s.isin===r.isin)||(r.ticker&&String(s.ticker||'').toUpperCase()===r.ticker.toUpperCase())||(r.name&&s.name.toLowerCase()===r.name.toLowerCase())));
+  const isDup=r=>{ if(r.ref&&DB.tx.some(t=>t.ref===r.ref)) return true; const s=findSec(r); if(!s) return false;
+    return DB.tx.some(t=>t.secId===s.id&&t.type===r.kind&&t.date===r.date&&Math.abs(num(t.qty)-r.qty)<1e-6&&Math.abs(num(t.price)-r.price)<1e-6); };
+  const fresh=R.filter(r=>!isDup(r)), dups=R.length-fresh.length;
+  const stocks=[...new Map(R.map(r=>[r.isin||r.ticker||r.name,r])).values()];
+  const depot=(R.find(r=>r.depot)||{}).depot||'';
+  const guess=(depot&&(DB.accounts.find(a=>a.depot===depot)||{}).id)||(DB.accounts.find(a=>/nordea/i.test(a.name))||{}).id||'__ask';
+  const fees=fresh.reduce((t,r)=>t+r.fee,0);
+  sh.querySelector('#impres').innerHTML=`<div class="card">
+      <b>${esc(fname)}</b> <span class="tag">Nordea</span>
+      <p class="tiny" style="margin:6px 0 0">${R.length} handler i ${stocks.length} ${stocks.length===1?'aksje':'aksjer'} · ${R.filter(r=>r.kind==='buy').length} kjøp · ${R.filter(r=>r.kind==='sell').length} salg${fees?` · kurtasje ${kr(fees)}`:''}</p>
+      ${dups?`<p class="tiny muted" style="margin:4px 0 0">${dups} finnes allerede og hoppes over.</p>`:''}
+      ${parsed.skipped.length?`<p class="tiny" style="margin:4px 0 0;color:var(--warn)">${parsed.skipped.length} linjer ble ikke forstått og hoppes over: ${esc(parsed.skipped.slice(0,3).join('; '))}${parsed.skipped.length>3?' …':''}</p>`:''}
+    </div>
+    <div class="card"><div class="tiny muted" style="font-weight:650;margin-bottom:6px">Aksjer</div>
+      ${stocks.map(r=>`<div class="spread tiny" style="padding:3px 0"><span>${esc(r.name)} <span class="muted">${esc(r.ticker)}${r.cur!=='NOK'?' · '+esc(r.cur):''}</span></span><span class="muted">${findSec(r)?'finnes':'ny'}</span></div>`).join('')}</div>
+    <div class="f"><label for="impacc">Legg på konto</label><select id="impacc">${DB.accounts.map(a=>`<option value="${a.id}" ${a.id===guess?'selected':''}>${esc(a.name)}${a.type==='ask'?' (ASK)':''}</option>`).join('')}
+      <option value="__ask" ${guess==='__ask'?'selected':''}>Ny konto: Nordea ASK</option><option value="__ord">Ny konto: Nordea (ordinær)</option></select>
+      <p class="hint">${depot?`Depot ${esc(depot)} huskes på kontoen, så neste import velger den automatisk.`:'Velg kontoen handlene hører til.'}</p></div>
+    <button class="btn solid full" id="impgo" ${fresh.length?'':'disabled'}>${fresh.length?`Importer ${fresh.length} handler`:'Ingenting nytt å importere'}</button>`;
+  const go=sh.querySelector('#impgo'); if(!fresh.length) return;
+  go.onclick=()=>{
+    let accId=sh.querySelector('#impacc').value;
+    if(accId==='__ask'||accId==='__ord'){ const a={id:uid(),name:accId==='__ask'?'Nordea ASK':'Nordea',type:accId==='__ask'?'ask':'ord',cash:'keep'}; if(depot) a.depot=depot; DB.accounts.push(a); accId=a.id; }
+    else if(depot){ const a=DB.accounts.find(x=>x.id===accId); if(a&&!a.depot) a.depot=depot; }
+    const secFor=r=>{ let s=findSec(r);
+      if(!s){ s={id:uid(),name:r.name,kind:'aksje',ticker:r.ticker,isin:r.isin,cur:r.cur,divCur:'',sector:'',price:'',priceAt:'',priceSrc:''}; DB.secs.push(s); }
+      else{ if(r.isin&&!s.isin) s.isin=r.isin; if(!s.ticker&&r.ticker) s.ticker=r.ticker; }
+      return s; };
+    let n=0; const base=Date.now();
+    fresh.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{ const s=secFor(r);
+      DB.tx.push({id:uid(),created:base+n++,type:r.kind,date:r.date,secId:s.id,accId,qty:String(r.qty),price:String(r.price),cur:r.cur,
+        fx:r.cur==='NOK'?'':(r.fx>0?String(r.fx):''),fee:r.fee?String(r.fee):'',note:'',imported:true,ref:r.ref||undefined});
+      if(!(num(s.price)>0)||(s.priceSrc==='import'&&String(s.priceAt).slice(0,10)<=r.date)){ s.price=r.price; s.priceAt=r.date+'T12:00:00'; s.priceSrc='import'; }
+    });
+    save(); closeSheet(); render();
+    toast(`${n} handler importert`);
+    if(canFetch()) setTimeout(()=>refreshAll(true),300);
+  };
+}
+
 function importSheet(){
-  const sh=openSheet(`<h3>Importer transaksjoner</h3><p class="sub">CSV fra fondsforvalteren, f.eks. KLP: Min side → Transaksjoner → Eksporter som CSV.</p>
+  const sh=openSheet(`<h3>Importer transaksjoner</h3><p class="sub">CSV med fondstransaksjoner (f.eks. KLP: Min side → Transaksjoner → Eksporter som CSV) eller aksjehandler fra Nordea. Formatet gjenkjennes automatisk.</p>
     <label class="btn solid full" style="margin-bottom:10px">Velg CSV-fil<input type="file" id="impf" accept=".csv,text/csv,text/plain" hidden></label>
     <div id="impres"></div>`);
   sh.querySelector('#impf').onchange=async e=>{
     const f=e.target.files[0]; if(!f) return;
-    let parsed; try{ parsed=readFundCsv(await f.text()); }catch(err){ sh.querySelector('#impres').innerHTML=`<p class="down tiny">${esc(err.message)}</p>`; return; }
-    importPreview(sh, parsed, f.name);
+    let parsed; try{ const txt=await readTextFile(f); parsed=isNordeaCsv(txt)?readNordeaCsv(txt):readFundCsv(txt); }
+    catch(err){ sh.querySelector('#impres').innerHTML=`<p class="down tiny">${esc(err.message)}</p>`; return; }
+    if(parsed.kind==='stock') importPreviewStocks(sh, parsed, f.name); else importPreview(sh, parsed, f.name);
   };
 }
 function importPreview(sh, parsed, fname){
@@ -1981,7 +2087,7 @@ function menuSheet(){
     <button class="btn full" style="margin-bottom:8px" data-m="src">Datakilder og nøkler</button>
     <button class="btn full" style="margin-bottom:8px" data-m="secs">Aksjer og fond (${DB.secs.length})</button>
     <button class="btn full" style="margin-bottom:8px" data-m="watch">Vaktliste og varsler (${DB.secs.filter(s=>s.alerts&&s.alerts.length).length})</button>
-    <button class="btn full" style="margin-bottom:8px" data-m="import">Importer fra fil (KLP m.fl.)</button>
+    <button class="btn full" style="margin-bottom:8px" data-m="import">Importer fra fil (KLP, Nordea m.fl.)</button>
     <button class="btn full" style="margin-bottom:8px" data-m="backup">Last ned backup</button>
     <button class="btn full" style="margin-bottom:8px" onclick="closeSheet();cbOpen()">☁ Skybackup · ${window.cbStatusHTML?cbStatusHTML():''}</button>
     <label class="btn full" style="margin-bottom:8px">Gjenopprett fra fil<input type="file" id="imp" accept=".json,application/json" hidden></label>
