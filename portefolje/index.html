@@ -1107,10 +1107,12 @@ function calDaySheet(k){
    decimals, so units are recomputed as amount / price to keep sells exact.
    ============================================================ */
 function parseCsv(text){
-  text=text.replace(/^﻿/,'');
-  const first=text.split(/\r?\n/)[0]||'';
-  const nT=first.split('\t').length, nS=first.split(';').length, nC=first.split(',').length;
-  const delim=(nT>1&&nT>=nS&&nT>=nC)?'\t':(nS>nC?';':',');
+  text=text.replace(/^\uFEFF/,'').replace(/\u0000/g,'');
+  let delim=null; const sep=text.match(/^\s*"?sep=(.)"?\s*\r?\n/i);
+  if(sep){ delim=sep[1]; text=text.slice(sep[0].length); }
+  if(!delim){ const lines=text.split(/\r?\n/).slice(0,8), cnt=d=>Math.max(0,...lines.map(l=>l.split(d).length-1));
+    const nT=cnt('\t'), nS=cnt(';'), nC=cnt(',');
+    delim=(nT>0&&nT>=nS&&nT>=nC)?'\t':(nS>=nC&&nS>0)?';':','; }
   const rows=[]; let row=[], f='', q=false;
   for(let i=0;i<text.length;i++){ const c=text[i];
     if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
@@ -1133,12 +1135,12 @@ function fundSector(name){ const n=name.toLowerCase();
 const TXMAP=[[/^(kjøp|kjop|tegning|innskudd|sparing|spareavtale|månedlig sparing|buy)/i,'buy'],[/^(salg|innløsning|innlosning|uttak|sell)/i,'sell'],[/utbytte/i,'div']];
 
 function readFundCsv(text){
-  const rows=parseCsv(text); if(rows.length<2) throw new Error('Fila er tom');
+  let rows=parseCsv(text); rows=rows.slice(headerAt(rows,h=>/handelsdato|transaksjonstype/.test(h))); if(rows.length<2) throw new Error('Fila er tom');
   const H=rows[0].map(h=>h.trim().toLowerCase());
   const col=(...names)=>H.findIndex(h=>names.some(n=>h===n||h.startsWith(n)));
   const c={name:col('fondsnavn','fond','verdipapir','navn'), isin:col('isin'), type:col('transaksjonstype','type'), units:col('antall andeler','antall'),
     price:col('pris pr andel','kurs','andelskurs','pris'), amount:col('handelsbeløp','beløp','belop'), date:col('handelsdato','dato'), nav:col('nav dato')};
-  if(c.name<0||c.type<0||c.date<0||(c.amount<0&&c.units<0)) throw new Error('Kjente ikke igjen kolonnene. Forventet bl.a. Fondsnavn, Transaksjonstype og Handelsdato.');
+  if(c.name<0||c.type<0||c.date<0||(c.amount<0&&c.units<0)) throw new Error('Kjente ikke igjen kolonnene. Fant: '+rows[0].map(x=>x.trim()).filter(Boolean).slice(0,12).join(', '));
   const out=[], skipped=[];
   rows.slice(1).forEach((r,i)=>{
     const typeTxt=(r[c.type]||'').trim(), kind=(TXMAP.find(([re])=>re.test(typeTxt))||[])[1];
@@ -1168,8 +1170,11 @@ async function readTextFile(f){
    Børs, Handelsdato, Antall, Kurs, Valuta, Valutakurs, Kurtasje, Andre kostnader,
    Handelsbeløp, Depot … Several headers repeat (Valuta, Markedsverdi, Handelsbeløp).
    ============================================================ */
-function isNordeaCsv(text){ const h=(parseCsv(text)[0]||[]).map(x=>x.trim().toLowerCase()).join('|');
-  return /kj(ø|o)p ?\/ ?salg/.test(h)||(/\bsymbol\b/.test(h)&&/b(ø|o)rs/.test(h)&&/kurtasje/.test(h)); }
+/* Some exports put a title or blank lines above the column names: use the first
+   row that looks like a header. */
+function headerAt(rows,test){ for(let i=0;i<Math.min(rows.length,15);i++){ const h=rows[i].map(x=>String(x).trim().toLowerCase()).join('|'); if(test(h)) return i; } return 0; }
+const nordeaHead=h=>/kj(ø|o)p ?\/ ?salg/.test(h)||(/\bisin\b/.test(h)&&/antall/.test(h)&&/kurtasje/.test(h));
+function isNordeaCsv(text){ const rows=parseCsv(text); return rows.slice(0,15).some(r=>nordeaHead(r.map(x=>String(x).trim().toLowerCase()).join('|'))); }
 function nordeaTicker(sym,ex,cur){
   const t=String(sym||'').trim().toUpperCase().replace(/\s+/g,'-'); if(!t) return '';
   if(t.includes('.')) return t;
@@ -1183,14 +1188,14 @@ function nordeaTicker(sym,ex,cur){
   return t;
 }
 function readNordeaCsv(text){
-  const rows=parseCsv(text); if(rows.length<2) throw new Error('Fila er tom');
+  let rows=parseCsv(text); rows=rows.slice(headerAt(rows,nordeaHead)); if(rows.length<2) throw new Error('Fila er tom');
   const H=rows[0].map(h=>h.trim().toLowerCase().replace(/\s+/g,' '));
   const all=(...n)=>H.map((h,i)=>n.some(x=>h===x||h.startsWith(x))?i:-1).filter(i=>i>=0);
   const one=(...n)=>{ const a=all(...n); return a.length?a[0]:-1; };
   const c={ord:one('ordrenummer','ordrenr','ordre'), side:one('kjøp / salg','kjøp/salg','kjop / salg','kjop/salg','transaksjonstype'), name:one('navn','verdipapir'),
     isin:one('isin'), sym:one('symbol','ticker'), ex:one('børs','bors','marked'), date:one('handelsdato','dato'), qty:one('antall'), price:one('kurs'),
     fx:one('valutakurs'), fee:all('kurtasje'), other:all('andre kost'), amount:all('handelsbeløp','handelsbelop'), depot:one('depot')};
-  if(c.side<0||c.qty<0||c.price<0||c.date<0) throw new Error('Kjente ikke igjen Nordea-kolonnene. Forventet bl.a. Kjøp / Salg, Antall, Kurs og Handelsdato.');
+  if(c.side<0||c.qty<0||c.price<0||c.date<0) throw new Error('Kjente ikke igjen Nordea-kolonnene. Fant: '+rows[0].map(x=>x.trim()).filter(Boolean).slice(0,12).join(', '));
   const curAfter=i=>H.findIndex((h,k)=>k>i&&h==='valuta');
   const curCol=curAfter(c.price);
   const out=[], skipped=[];
@@ -1257,12 +1262,14 @@ function importPreviewStocks(sh, parsed, fname){
 }
 
 function importSheet(){
-  const sh=openSheet(`<h3>Importer transaksjoner</h3><p class="sub">CSV med fondstransaksjoner (f.eks. KLP: Min side → Transaksjoner → Eksporter som CSV) eller aksjehandler fra Nordea. Formatet gjenkjennes automatisk.</p>
+  const sh=openSheet(`<h3>Importer transaksjoner</h3><p class="sub">CSV med fondstransaksjoner (f.eks. KLP: Min side → Transaksjoner → Eksporter som CSV) eller aksjehandler fra Nordea. Formatet gjenkjennes automatisk.</p><p class="tiny muted" style="margin:-4px 0 10px">Import v2 (Nordea)</p>
     <label class="btn solid full" style="margin-bottom:10px">Velg CSV-fil<input type="file" id="impf" accept=".csv,text/csv,text/plain" hidden></label>
     <div id="impres"></div>`);
   sh.querySelector('#impf').onchange=async e=>{
     const f=e.target.files[0]; if(!f) return;
-    let parsed; try{ const txt=await readTextFile(f); parsed=isNordeaCsv(txt)?readNordeaCsv(txt):readFundCsv(txt); }
+    let parsed; try{ const txt=await readTextFile(f);
+      if(isNordeaCsv(txt)) parsed=readNordeaCsv(txt);
+      else{ try{ parsed=readFundCsv(txt); }catch(e1){ try{ parsed=readNordeaCsv(txt); }catch(e2){ throw e1; } } } }
     catch(err){ sh.querySelector('#impres').innerHTML=`<p class="down tiny">${esc(err.message)}</p>`; return; }
     if(parsed.kind==='stock') importPreviewStocks(sh, parsed, f.name); else importPreview(sh, parsed, f.name);
   };
