@@ -576,6 +576,7 @@ async function addPending(list){
 /* ---------- Refresh: prices, dividends and today's exchange rates ---------- */
 let refreshing=false;
 async function refreshSec(s, verbose){
+  if(s.delisted) return 'Ikke lenger på børs – hentes ikke.';
   if(!s.ticker) return 'Mangler ticker – legg den inn for å hente automatisk.';
   if(!canFetch()) return 'Sett opp mellomstasjonen under Meny → Datakilder for å hente automatisk.';
   const msgs=[];
@@ -607,7 +608,7 @@ async function refreshAll(manual=true){
     const held=heldAll();
     /* Funds use the scarce EODHD daily quota, so they ALWAYS go first – no matter what the
        stock source (Yahoo/EODHD) is set to. Stocks come after; held before the rest within each. */
-    const list=DB.secs.filter(s=>s.ticker&&(held[s.id]||DB.tx.some(t=>t.secId===s.id)||(s.alerts&&s.alerts.length)))
+    const list=DB.secs.filter(s=>s.ticker&&!s.delisted&&(held[s.id]||DB.tx.some(t=>t.secId===s.id)||(s.alerts&&s.alerts.length)))
       .sort((a,b)=>((!!held[b.id])-(!!held[a.id])));
     let ok=0, fail=[]; const log=[];
     if(!list.length){ DB.lastLog={at:new Date().toISOString(),rows:[{name:'–',msg:'Ingen aksjer eller fond har ticker/ISIN ennå'}]}; save();
@@ -655,6 +656,63 @@ function osloNow(){
 }
 function marketOpen(){ const o=osloNow(); return !['Sat','Sun'].includes(o.wd)&&o.min>=9*60&&o.min<=16*60+50; }
 /* what you own across stocks AND funds, whichever tab (Alt/Aksjer/Fond) is showing */
+function computeAll(){ const sc=DB.settings.scope; DB.settings.scope='all'; try{ return compute(); } finally{ DB.settings.scope=sc; } }
+/* Move every transaction of one stock onto another (name change, merger, the old company
+   becoming a new one). Cost and purchase dates come along, so nothing is realised. */
+function applyMerge(fromId,toId,r,tag){
+  DB.tx.forEach(t=>{ if(t.secId!==fromId) return; t.secId=toId;
+    if(r!==1){ if(t.type==='buy'||t.type==='sell'){ t.qty=String(num(t.qty)*r); t.price=String(num(t.price)/r); }
+      else if(t.type==='div'){ t.qty=String(num(t.qty)*r); t.perShare=String(num(t.perShare)/r); } }
+    if(tag) t.note=(t.note?t.note+' · ':'')+tag; });
+}
+function mergeSheet(fromId,toId){
+  const stocks=DB.secs.filter(x=>!isFund(x)).sort((a,b)=>a.name.localeCompare(b.name,'nb'));
+  const opts=(cur,skip)=>stocks.filter(x=>x.id!==skip).map(x=>`<option value="${x.id}" ${x.id===cur?'selected':''}>${esc(x.name)}${x.ticker?' ('+esc(x.ticker)+')':''}</option>`).join('');
+  const sh=openSheet(`<h3>Navnebytte eller fusjon</h3><p class="sub">Flytter alle transaksjonene fra den gamle aksjen over til den nye. Kostprisen og kjøpsdatoene følger med, så flyttingen gir verken gevinst eller tap. Den gamle aksjen fjernes.</p>
+    <div class="f"><label for="mfrom">Gammel aksje</label><select id="mfrom"><option value="">Velg…</option>${opts(fromId)}</select></div>
+    <div class="f"><label for="mto">Ble til</label><select id="mto"><option value="">Velg…</option>${opts(toId)}<option value="__new">+ Ny aksje…</option></select></div>
+    <div class="two" id="mnew" style="display:none"><div class="f"><label for="mnn">Navn</label><input id="mnn" placeholder="f.eks. Solstad Maritime"></div><div class="f"><label for="mnt">Ticker</label><input id="mnt" placeholder="f.eks. SOMA" autocapitalize="characters"></div></div>
+    <div class="f"><label for="mr">Nye aksjer per gammel aksje</label><input id="mr" inputmode="decimal" value="1"><p class="hint" id="mrh">1 hvis antallet var det samme. Fikk du f.eks. 1 ny for hver 10 gamle, skriv 0,1.</p></div>
+    <div class="card" id="mprev"><p class="tiny muted" style="margin:0">Velg begge aksjene.</p></div>
+    <button class="btn solid full" id="mgo" disabled>Flytt transaksjonene</button>`);
+  const q=x=>sh.querySelector(x);
+  const ratio=()=>{ const v=num(q('#mr').value); return v>0?v:NaN; };
+  const over=(C,sid)=>C.errors.filter(e=>e.tx.secId===sid&&/større enn beholdningen/.test(e.msg)).length;
+  const upd=()=>{
+    const f=q('#mfrom').value, tv=q('#mto').value, r=ratio();
+    q('#mnew').style.display=tv==='__new'?'':'none';
+    [...q('#mto').options].forEach(o=>o.hidden=!!o.value&&o.value===f); [...q('#mfrom').options].forEach(o=>o.hidden=!!o.value&&o.value===tv);
+    const ok=f&&tv&&f!==tv&&r>0&&(tv!=='__new'||q('#mnn').value.trim());
+    q('#mgo').disabled=!ok; if(!f||!tv){ q('#mprev').innerHTML='<p class="tiny muted" style="margin:0">Velg begge aksjene.</p>'; return; }
+    const A=sec(f), B=tv==='__new'?{id:'__new',name:q('#mnn').value.trim()||'ny aksje'}:sec(tv), C0=computeAll();
+    const qa=(C0.pos[f]||{}).qty||0, n=DB.tx.filter(t=>t.secId===f).length;
+    /* try it on a copy to see what it fixes */
+    let msg='';
+    if(B.id!=='__new'&&r>0){ const keep=DB.tx; DB.tx=keep.map(t=>({...t})); try{ applyMerge(f,B.id,r,''); const C1=computeAll(); const b0=over(C0,B.id), b1=over(C1,B.id);
+        if(b0&&!b1) msg=`<p class="tiny up" style="margin:4px 0 0">Salget av ${esc(B.name)} blir dekket ✓</p>`;
+        else if(b1) msg=`<p class="tiny" style="margin:4px 0 0;color:var(--warn)">${b1} salg av ${esc(B.name)} er fortsatt større enn beholdningen. Sjekk forholdet${DB.accounts.length>1?' og at kjøp og salg ligger på samme konto':''}.</p>`; }
+      finally{ DB.tx=keep; } }
+    /* suggest the ratio from an uncovered sale */
+    if(B.id!=='__new'&&qa>0){ const e=C0.errors.find(e=>e.tx.secId===B.id&&/større enn beholdningen/.test(e.msg));
+      const m=e&&e.msg.match(/er ([\d\s ,.]+) aksjer/); const missing=m?numNo(m[1]):0;
+      if(missing>0&&Math.abs(missing/qa-1)>1e-6&&Math.abs(missing/qa-r)>1e-6) msg+=`<p class="tiny muted" style="margin:4px 0 0">Salget mangler ${qf(missing)} aksjer, og du har ${qf(qa)} ${esc(A.name)}. Solgte du alle? Da er forholdet <a href="#" id="msug">${nf(missing/qa,4).replace(/,?0+$/,'')}</a>.</p>`; }
+    q('#mprev').innerHTML=`<b>${esc(A.name)} → ${esc(B.name)}</b><p class="tiny" style="margin:4px 0 0">${n} transaksjoner flyttes${qa>0?` · ${qf(qa)} aksjer blir ${qf(qa*(r||1))}`:''}. Kostpris beholdes.</p>${msg}`;
+    const sg=q('#msug'); if(sg) sg.onclick=e=>{ e.preventDefault(); const em=C0.errors.find(e=>e.tx.secId===B.id&&/større enn beholdningen/.test(e.msg)); const mm=em.msg.match(/er ([\d\s ,.]+) aksjer/); q('#mr').value=String(+(numNo(mm[1])/qa).toFixed(6)).replace('.',','); upd(); };
+  };
+  ['#mfrom','#mto','#mr','#mnn'].forEach(k=>{ q(k).oninput=upd; q(k).onchange=upd; }); upd();
+  q('#mgo').onclick=()=>{
+    const A=sec(q('#mfrom').value), r=ratio(); let tv=q('#mto').value;
+    if(!A||!(r>0)) return;
+    let B=tv==='__new'?null:sec(tv);
+    if(!B){ B={id:uid(),name:q('#mnn').value.trim(),kind:'aksje',ticker:q('#mnt').value.trim().toUpperCase().replace(/\s/g,''),cur:A.cur||'NOK',divCur:A.divCur||'',sector:A.sector||'',price:'',priceAt:'',priceSrc:''}; }
+    if(!confirmBox(`Flytte alle transaksjonene fra ${A.name} til ${B.name} og fjerne ${A.name}?`)) return;
+    if(!DB.secs.includes(B)) DB.secs.push(B);
+    applyMerge(A.id,B.id,r,`Fra ${A.name}${r!==1?` (${nf(r,4).replace(/,?0+$/,'')}:1)`:''}`);
+    if(!B.sector&&A.sector) B.sector=A.sector;
+    DB.secs=DB.secs.filter(x=>x.id!==A.id); delete DB.divCache[A.id]; if(DB.dismissed) delete DB.dismissed[A.id];
+    save(); closeSheet(); render(); toast(`${A.name} er flyttet til ${B.name}`);
+  };
+}
 function heldAll(){ const sc=DB.settings.scope; DB.settings.scope='all'; try{ return compute().pos; } finally{ DB.settings.scope=sc; } }
 let liveBusy=false, liveLast=0;
 async function liveTick(force){
@@ -666,7 +724,7 @@ async function liveTick(force){
   try{
     const held=heldAll(), bucket=Math.floor(Date.now()/3e5); let n=0, fail=[];
     for(const s of DB.secs){
-      if(!held[s.id]&&!(s.alerts&&s.alerts.length)) continue; const sym=yahooSymbol(s); if(!sym) continue;
+      if(s.delisted||(!held[s.id]&&!(s.alerts&&s.alerts.length))) continue; const sym=yahooSymbol(s); if(!sym) continue;
       /* Yahoo intraday is free (no quota), so use it for every stock's live/today price –
          even when EODHD is the chosen daily source. EODHD only gives end-of-day, so without
          this the calendar never gets today's stock prices. */
@@ -1326,14 +1384,17 @@ const OSLO_TICKERS=[[/equinor/,'EQNR'],[/^dnb/,'DNB'],[/telenor/,'TEL'],[/orkla/
   [/^crayon/,'CRAYN'],[/^atea/,'ATEA'],[/^pexip/,'PEXIP'],[/^kahoot/,'KAHOT'],[/^opera/,'OPRA'],[/^norske skog/,'NSKOG'],[/bakkafrost/,'BAKKA'],[/^cloudberry/,'CLOUD']];
 function tickerGuess(name){ const n=String(name||'').toLowerCase().trim(); const hit=OSLO_TICKERS.find(([re])=>re.test(n)); return hit?hit[1]:''; }
 function fillTickers(){
-  const list=DB.secs.filter(s=>!s.ticker&&!isFund(s)).map(s=>({s,t:tickerGuess(s.name)})).filter(x=>x.t);
+  const held=heldAll();
+  const list=DB.secs.filter(s=>!s.ticker&&!isFund(s)&&!s.delisted&&held[s.id]).map(s=>({s,t:tickerGuess(s.name)})).filter(x=>x.t);
   if(!list.length) return toast('Fant ingen å fylle inn');
   const sh=openSheet(`<h3>Fyll inn tickere</h3><p class="sub">Sjekk listen, fjern haken på det som ikke stemmer, og trykk Lagre. Alle er på Oslo Børs (NOK).</p>
-    ${list.map((x,i)=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-i="${i}" checked style="width:20px;height:20px"><div class="b"><b>${esc(x.s.name)}</b></div><div class="r"><input data-t="${i}" value="${x.t}" style="width:84px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);text-align:center;font-weight:650" autocapitalize="characters"></div></label>`).join('')}
+    ${list.map((x,i)=>`<label class="item" style="cursor:pointer;flex-wrap:wrap"><input type="checkbox" data-i="${i}" checked style="width:20px;height:20px"><div class="b"><b>${esc(x.s.name)}</b><span><a href="#" data-dl="${i}" style="color:var(--muted)">Ikke på børs lenger</a></span></div><div class="r"><input data-t="${i}" value="${x.t}" style="width:84px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);text-align:center;font-weight:650" autocapitalize="characters"></div></label>`).join('')}
     <button class="btn solid full" id="ftsave" style="margin-top:6px">Lagre ${list.length} tickere</button>
     <p class="note">Ukjente aksjer kan du fylle inn selv under Beholdning. Tickeren er koden på Oslo Børs, f.eks. EQNR.</p>`);
+  sh.querySelectorAll('[data-dl]').forEach(a=>a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); const x=list[+a.dataset.dl]; x.s.delisted=true; save(); render();
+    a.closest('.item').remove(); toast(`${x.s.name} merket som avnotert`); if(!sh.querySelector('[data-i]')) closeSheet(); });
   sh.querySelector('#ftsave').onclick=()=>{ let n=0;
-    list.forEach((x,i)=>{ if(!sh.querySelector(`[data-i="${i}"]`).checked) return; const t=sh.querySelector(`[data-t="${i}"]`).value.trim().toUpperCase(); if(!t) return;
+    list.forEach((x,i)=>{ const cb=sh.querySelector(`[data-i="${i}"]`); if(!cb||!cb.checked) return; const t=sh.querySelector(`[data-t="${i}"]`).value.trim().toUpperCase(); if(!t) return;
       x.s.ticker=t; if(!x.s.cur) x.s.cur='NOK'; n++; });
     save(); closeSheet(); render(); toast(`${n} tickere lagt inn${canFetch()?' – henter kurser og utbytte':''}`);
     if(canFetch()) setTimeout(()=>refreshAll(true),300); };
@@ -1747,7 +1808,7 @@ function viewHold(C){
       <div class="b"><b>${esc(s.name)}</b><span>${isFund(s)?'<span class="tag">Fond</span> ':''}${p?`${qf(p.qty)} ${isFund(s)?'andeler':'stk'}${num(s.price)>0?` · kurs <b style="display:inline;font-size:inherit;color:var(--ink)">${nf(num(s.price),2)}</b>`:''} · snitt ${nf(p.avg,2)} kr`:'Solgt ut'}${s.ticker?' · '+esc(s.ticker):''}${s.cur!=='NOK'?' · '+s.cur:''}</span></div>
       <div class="r">${p?`<b class="num">${kr(p.value??p.cost)}</b><span class="num ${cls(p.unreal)}">${p.unreal!=null?pct(p.unreal/p.cost*100):'mangler kurs'}</span>`:`<span class="num ${cls(realOf(C,s.id))}">${sgn(realOf(C,s.id))} kr</span>`}${d12?`<span class="tiny muted num">utb. ${nf(d12)} kr/år</span>`:''}</div></button>`; };
   const closedS=closed.filter(s=>inScope(s.id));
-  const noTick=DB.secs.filter(s=>!s.ticker&&!isFund(s)&&tickerGuess(s.name));
+  const noTick=DB.secs.filter(s=>!s.ticker&&!isFund(s)&&!s.delisted&&C.pos[s.id]&&tickerGuess(s.name));
   const tickNote=noTick.length?`<div class="card" style="border-color:var(--warn)"><b>${noTick.length} ${noTick.length===1?'aksje mangler':'aksjer mangler'} ticker</b><p class="tiny muted" style="margin:4px 0 8px">Uten ticker hentes verken kurs eller utbytte. Appen kjenner igjen ${noTick.map(s=>esc(s.name)).slice(0,6).join(', ')}${noTick.length>6?' …':''}.</p><button class="btn sm solid" data-act="filltick">Fyll inn tickere</button></div>`:'';
   const cashRows=C.cash?Object.entries(C.cash.byAcc).filter(([a,v])=>Math.abs(v)>=1).map(([a,v])=>`<button class="item" data-act="accounts"><div class="b"><b>${esc(acc(a)?.name||'Konto')}</b><span>Kontanter${acc(a)?.type==='ask'?' · ASK':''}</span></div><div class="r"><b class="num ${v<0?'down':''}">${kr(v)}</b></div></button>`).join(''):'';
   const cashHtml=cashRows?`<h2 class="sec spread"><span>Kontanter</span><span class="num">${kr(C.cash.total)}</span></h2>${cashRows}`:'';
@@ -1891,6 +1952,9 @@ function txSheet(id, preset){
     <div id="wfee" class="f"><label for="tfee">Kurtasje (kr)</label><input id="tfee" inputmode="decimal" value="${esc(t.fee)}" placeholder="0"></div>
     <div class="f"><label for="tnote">Notat</label><input id="tnote" value="${esc(t.note||'')}" placeholder="Valgfritt"></div>
     <p class="hint" id="tsum" style="margin:-2px 2px 12px;font-size:14px;color:var(--muted)"></p>
+    ${id&&t.type==='sell'&&computeAll().errors.some(e=>e.tx.id===id&&/større enn beholdningen/.test(e.msg))?`<div class="card" style="border-color:var(--warn)"><b>Salget er større enn beholdningen</b>
+      <p class="tiny muted" style="margin:4px 0 8px">Kom aksjene fra en annen aksje, f.eks. etter navnebytte eller fusjon? Flytt den gamle aksjen hit, så følger kostprisen med. Stemmer ikke salget, kan du slette det nederst.</p>
+      <button type="button" class="btn sm solid" id="tmerge">Flytt fra annen aksje…</button></div>`:''}
     <button class="btn solid full" id="tsave">${id?'Lagre endringer':'Lagre'}</button>
     ${id?`<div class="two" style="margin-top:10px"><button class="btn full" id="tdup">Kopier som ny</button><button class="btn danger full" id="tdel">Slett</button></div>`:''}`);
   const q=s=>sh.querySelector(s);
@@ -1983,6 +2047,7 @@ function txSheet(id, preset){
     if(isFund(sec(t.secId))&&t.type==='buy'){ c.price=''; c.qty=''; }   // monthly savings: same fund, same amount, new NAV
     txSheet(null,c); if(isFund(sec(t.secId))&&t.type==='buy'){ const a=document.querySelector('#tamt'); if(a&&t.qty&&t.price){ a.value=String(Math.round(num(t.qty)*num(t.price)*100)/100).replace('.',','); } }
     toast('Kopiert – sjekk dato og kurs'); };
+  { const mg=q('#tmerge'); if(mg) mg.onclick=()=>mergeSheet(null,t.secId); }
   const del=q('#tdel'); if(del) del.onclick=()=>{ if(!confirmBox('Slette denne transaksjonen?')) return; DB.tx=DB.tx.filter(x=>x.id!==id); save(); closeSheet(); render(); toast('Slettet'); };
 }
 
@@ -2009,6 +2074,8 @@ function secSheet(id, onSaved, secPreset){
     <p class="hint" id="hstock" style="margin:-6px 2px 12px">Ticker som på Oslo Børs, f.eks. EQNR eller 2020. For utenlandske aksjer velger du valuta, så finner appen børsen (USD → USA), eller skriv f.eks. NOVO-B.CO. Eksempel: 2020 Bulkers handles i NOK, men betaler utbytte i USD.</p>
     <button class="btn solid full" id="ssave">${id?'Lagre':'Legg til aksje'}</button>
     ${id?`<button class="btn full" id="sfetch" style="margin-top:10px">Hent kurs og utbytte nå</button><p class="hint" id="sfh" style="margin:6px 2px 0"></p>`:''}
+    ${id&&!isFund(s)?`<label class="item" style="cursor:pointer;margin-top:10px"><input type="checkbox" id="sdl" ${s.delisted?'checked':''} style="width:20px;height:20px"><div class="b"><b>Ikke lenger på børs</b><span>Appen slutter å spørre om ticker og å hente kurs. Beholdningen står med siste kurs.</span></div></label>
+      <button class="btn full" id="smerge" style="margin-top:8px">Navnebytte eller fusjon…</button>`:''}
     ${p&&p.lots.length?`<h2 class="sec">Kjøpsposter som fortsatt eies (FIFO)</h2><div class="card"><table class="t"><thead><tr><th>Kjøpt</th><th>Antall</th><th>Kost/stk</th></tr></thead><tbody>
       ${p.lots.map(l=>`<tr><td>${esc(prettyDate(l.date))}${DB.accounts.length>1?` <span class="tiny muted">${esc(acc(l.accId)?.name||'')}</span>`:''}</td><td>${qf(l.q)}</td><td>${nf(l.cpu,2)}</td></tr>`).join('')}</tbody></table>
       <p class="note">Ved salg går de eldste først, slik Skatteetaten regner.</p></div>`:''}
@@ -2039,6 +2106,8 @@ function secSheet(id, onSaved, secPreset){
     closeSheet(); toast('Lagret');
   };
   if(id){
+    { const dl=q('#sdl'); if(dl) dl.onchange=()=>{ s.delisted=dl.checked; save(); render(); toast(dl.checked?'Merket som ikke på børs':'På børs igjen'); }; }
+    { const mg=q('#smerge'); if(mg) mg.onclick=()=>mergeSheet(id,null); }
     q('#sfetch').onclick=async()=>{ q('#sfh').innerHTML='<span class="spin"></span> Henter…';
       const r=await refreshSec(s, true); q('#sfh').textContent=r; render(); };
     q('#sdel').onclick=()=>{ if(!confirmBox(`Slette ${s.name}${txs.length?` og ${txs.length} transaksjoner`:''}?`)) return;
