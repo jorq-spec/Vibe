@@ -615,14 +615,14 @@ async function refreshAll(manual=true){
       if(manual) toast('Ingen har ticker ennå – legg inn ticker (eller «Fyll inn tickere» under Beholdning)'); return; }
     for(const s of list){
       if(manual) toast(`Henter ${list.indexOf(s)+1} av ${list.length}: ${s.name}`);
-      const r=await refreshSec(s); log.push({name:s.name,msg:r}); DB.lastLog={at:new Date().toISOString(),rows:log.slice()};
+      const r=await refreshSec(s); const okR=/kurs \d|kurs [\d,]/.test(r)||/utbytter i/.test(r); log.push({name:s.name,msg:r,id:s.id,fail:!okR}); DB.lastLog={at:new Date().toISOString(),rows:log.slice()};
       if(/kurs \d|kurs [\d,]/.test(r)||/utbytter i/.test(r)) ok++; else fail.push({name:s.name,msg:r}); await sleep(PROVIDER_GAP_MS); }
     DB.lastLog={at:new Date().toISOString(),rows:log};
     /* only a refresh that actually got something counts as today's — otherwise the app tries again next time it's opened */
     if(ok) DB.lastRefresh=new Date().toISOString();
     save();
     const why=fail.length?fail[0].msg.replace(/^kurs: /,''):'';
-    if(manual||(!ok&&fail.length)) toast(ok?`Oppdatert ${ok}`+(fail.length?` · ${fail.length} feilet (se Meny → Datakilder)`:'')
+    if(manual||(!ok&&fail.length)) toast(ok?`Oppdatert ${ok}`+(fail.length?` · feilet: ${fail.slice(0,3).map(f=>f.name).join(', ')}${fail.length>3?' …':''} (se Meny → Datakilder)`:'')
       :fail.length?`Fikk ikke oppdatert: ${why}`:'Ingenting å oppdatere');
   } finally { refreshing=false; render(); }
 }
@@ -1634,6 +1634,11 @@ function sourcesSheet(){
     <div class="card"><b>Kurser og utbytte</b>
       <p class="tiny muted" style="margin:4px 0 10px">${PROVIDER_INFO}</p>
       ${st.apiKey?`<p class="tiny muted" style="margin:0 0 8px">Sist oppdatert ${DB.lastRefresh?`${prettyDate(DB.lastRefresh.slice(0,10))} kl. ${DB.lastRefresh.slice(11,16)} (UTC)`:'ikke ennå'}.</p>`:''}
+      ${(()=>{ const F=(DB.lastLog&&DB.lastLog.rows||[]).map(r=>({...r,id:r.id||(DB.secs.find(x=>x.name===r.name)||{}).id,fail:r.fail??!(/kurs \d|kurs [\d,]/.test(r.msg)||/utbytter i/.test(r.msg))})).filter(r=>r.id&&r.fail&&sec(r.id)&&!sec(r.id).delisted); if(!F.length) return '';
+        return `<div style="margin:4px 0 10px;padding:10px;border:1px solid var(--down);border-radius:12px"><b class="tiny down">Feilet ved siste henting</b>
+          ${F.map(r=>`<div class="tiny" style="padding:6px 0;border-top:1px solid var(--soft)"><b>${esc(r.name)}</b> <span class="muted">${esc(sec(r.id).ticker||'')}</span><br><span class="muted">${esc(r.msg)}</span>
+            <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-fopen="${r.id}">Endre ticker</button><button type="button" class="btn sm" data-fdl="${r.id}">Ikke på børs lenger</button></div></div>`).join('')}
+          <p class="tiny muted" style="margin:6px 0 0">Er aksjen borte fra børs (oppkjøp, fusjon, konkurs), trykk «Ikke på børs lenger», så slutter appen å prøve.</p></div>`; })()}
       ${DB.lastLog&&DB.lastLog.rows?`<details style="margin-top:4px"><summary class="tiny" style="cursor:pointer;font-weight:650">Siste henting (${esc(prettyDate(DB.lastLog.at.slice(0,10)))})</summary>
         ${DB.lastLog.rows.map(r=>`<div class="tiny" style="padding:4px 0;border-top:1px solid var(--soft)"><b>${esc(r.name)}</b><br><span class="${/feil|avvist|ikke|fikk|fant ikke|brukt opp/i.test(r.msg)?'down':'muted'}">${esc(r.msg)}</span></div>`).join('')}</details>`:''}
       <label class="tiny" style="display:flex;align-items:center;gap:8px;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="autoopen"${st.autoOpen?' checked':''}> Oppdater automatisk når appen åpnes</label>
@@ -1669,6 +1674,9 @@ function sourcesSheet(){
     catch(e){ q('#pxres').textContent='Fikk ikke kontakt – sjekk adressen, og at koden er deployet.'; } };
   q('#autoopen').onchange=e=>{ st.autoOpen=e.target.checked; save(); if(st.autoOpen){ autoRefresh(); liveTick(); } };
   q('#pnow').onclick=async()=>{ closeSheet(); await refreshAll(true); };
+  sh.querySelectorAll('[data-fopen]').forEach(b=>b.onclick=()=>secSheet(b.dataset.fopen));
+  sh.querySelectorAll('[data-fdl]').forEach(b=>b.onclick=()=>{ const x=sec(b.dataset.fdl); if(!x) return; x.delisted=true;
+    if(DB.lastLog) DB.lastLog.rows=DB.lastLog.rows.filter(r=>r.id!==x.id); save(); render(); toast(`${x.name} merket som ikke på børs`); sourcesSheet(); });
   q('#gsave').onclick=()=>{ st.gemKey=q('#gk').value.trim(); save(); toast('Lagret'); };
 }
 
